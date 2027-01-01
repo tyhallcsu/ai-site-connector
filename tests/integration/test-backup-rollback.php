@@ -195,7 +195,7 @@ asc_it(
 			asc_it_copy_plugin_as( $target, '0.0.9' );
 			$result = AI_Site_Connector_Backup_Manager::rollback_to( '0.0.9' );
 			asc_assert( ! is_wp_error( $result ), 'rollback failed: ' . ( is_wp_error( $result ) ? $result->get_error_message() : '' ) );
-			asc_assert_same( array( 'from' => AI_SITE_CONNECTOR_VERSION, 'to' => '0.0.9' ), $result, 'rollback result' );
+			asc_assert_same( array( 'from' => AI_SITE_CONNECTOR_VERSION, 'to' => '0.0.9', 'network' => false ), $result, 'rollback result' );
 			asc_assert_same( AI_Site_Connector_Backup_Manager::file_hashes( $target ), AI_Site_Connector_Backup_Manager::file_hashes( $plugin ), 'installed files are the backup' );
 			asc_assert_same( true, AI_Site_Connector_Backup_Manager::validate_backup( $rollaway, AI_SITE_CONNECTOR_VERSION ), 'roll-away copy is a verified backup' );
 			asc_assert( is_plugin_active( AI_SITE_CONNECTOR_BASENAME ), 'plugin inactive after rollback' );
@@ -290,7 +290,7 @@ asc_it(
 				)
 			);
 			asc_assert( ! is_wp_error( $result ), 'automatic rollback failed: ' . ( is_wp_error( $result ) ? $result->get_error_message() : '' ) );
-			asc_assert_same( array( 'from' => '0.0.10', 'to' => AI_SITE_CONNECTOR_VERSION ), $result, 'rollback result names the failed version' );
+			asc_assert_same( array( 'from' => '0.0.10', 'to' => AI_SITE_CONNECTOR_VERSION, 'network' => false ), $result, 'rollback result names the failed version' );
 			asc_assert( ! file_exists( $base . '/0.0.10' ), 'a copy of the failed version was kept as a rollback target' );
 			asc_assert_same( $before, AI_Site_Connector_Backup_Manager::file_hashes( $plugin ), 'installed files are the backup' );
 			asc_assert( is_plugin_active( AI_SITE_CONNECTOR_BASENAME ), 'plugin inactive after automatic rollback' );
@@ -332,6 +332,88 @@ asc_it(
 		} finally {
 			asc_it_rmtree( $src );
 			asc_it_rmtree( $dest );
+		}
+	}
+);
+
+asc_it(
+	'rollback: OPcache is invalidated for the live files after a swap and after a move back (R61QA-01)',
+	function () {
+		if ( ! function_exists( 'opcache_invalidate' ) ) {
+			return; // Without the extension WordPress skips its wp_opcache_invalidate_file filter.
+		}
+		global $wp_filesystem;
+		$base     = AI_Site_Connector_Backup_Manager::backup_base_dir();
+		$plugin   = asc_it_plugin_dir();
+		$current  = $base . '/' . AI_SITE_CONNECTOR_VERSION;
+		$had_curr = file_exists( $current );
+		$before   = AI_Site_Connector_Backup_Manager::file_hashes( $plugin );
+		$seen     = array();
+		$spy      = static function ( $will, $file ) use ( &$seen ) {
+			$seen[] = wp_normalize_path( $file );
+			return $will;
+		};
+		$live     = array_map( 'wp_normalize_path', array( $plugin . '/ai-site-connector.php', $plugin . '/includes/class-plugin.php' ) );
+		$options  = array( 'save_current' => false );
+		require_once ABSPATH . 'wp-admin/includes/file.php';
+		WP_Filesystem();
+		$original = $wp_filesystem;
+		try {
+			if ( ! $had_curr ) {
+				asc_assert_same( true, AI_Site_Connector_Backup_Manager::create_backup( $plugin, AI_SITE_CONNECTOR_VERSION ), 'backup of the running version' );
+			}
+			asc_it_with_filter(
+				'wp_opcache_invalidate_file',
+				$spy,
+				function () use ( &$seen, $live, $options, $original ) {
+					global $wp_filesystem;
+					$result = AI_Site_Connector_Backup_Manager::rollback_to( AI_SITE_CONNECTOR_VERSION, null, $options );
+					asc_assert( ! is_wp_error( $result ), 'rollback failed: ' . ( is_wp_error( $result ) ? $result->get_error_message() : '' ) );
+					asc_assert_same( array(), array_values( array_diff( $live, $seen ) ), 'live files not invalidated after the swap' );
+
+					// The staged copy cannot be moved in, so the original is moved back.
+					$seen          = array();
+					$wp_filesystem = new class( null ) extends WP_Filesystem_Direct {
+						public function move( $source, $destination, $overwrite = false ) {
+							return false === strpos( $source, '.ai-site-connector-rollback-' ) && parent::move( $source, $destination, $overwrite );
+						}
+					};
+					$result        = AI_Site_Connector_Backup_Manager::rollback_to( AI_SITE_CONNECTOR_VERSION, null, $options );
+					$wp_filesystem = $original;
+					asc_assert( is_wp_error( $result ), 'the failed swap was not reported' );
+					asc_assert_same( array(), array_values( array_diff( $live, $seen ) ), 'live files not invalidated after the move back' );
+				},
+				10,
+				2
+			);
+			asc_assert_same( $before, AI_Site_Connector_Backup_Manager::file_hashes( $plugin ), 'installed files changed' );
+			asc_assert( is_plugin_active( AI_SITE_CONNECTOR_BASENAME ), 'plugin left inactive' );
+			asc_assert_same( array(), asc_it_leftovers( WP_PLUGIN_DIR, '.ai-site-connector-' ), 'staging left in plugins dir' );
+		} finally {
+			$wp_filesystem = $original;
+			if ( ! $had_curr ) {
+				asc_it_rmtree( $current );
+			}
+		}
+	}
+);
+
+asc_it(
+	'rollback: one request at a time may swap the plugin folder (R61UX-02)',
+	function () {
+		require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
+		$lock = AI_Site_Connector_Backup_Manager::LOCK;
+		try {
+			asc_assert_same( true, WP_Upgrader::create_lock( $lock, 60 ), 'fixture: another request takes the lock' );
+			asc_assert_same( false, AI_Site_Connector_Backup_Manager::acquire_lock(), 'second swap refused' );
+			AI_Site_Connector_Backup_Manager::release_lock();
+			asc_assert_same( false, AI_Site_Connector_Backup_Manager::acquire_lock(), 'the lock of another request was released' );
+			WP_Upgrader::release_lock( $lock );
+			asc_assert_same( true, AI_Site_Connector_Backup_Manager::acquire_lock(), 'lock free again' );
+			AI_Site_Connector_Backup_Manager::release_lock();
+			asc_assert_same( false, get_option( $lock . '.lock' ), 'lock row left behind' );
+		} finally {
+			WP_Upgrader::release_lock( $lock );
 		}
 	}
 );

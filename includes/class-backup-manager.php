@@ -41,6 +41,15 @@ class AI_Site_Connector_Backup_Manager {
 	/** Written into each verified backup; lists every file's sha256. */
 	const MANIFEST = '.asc-backup-manifest.json';
 
+	/** Lock shared by "Update now" and Rollback (R61UX-02). */
+	const LOCK = 'ai_site_connector_code_swap';
+
+	/** Seconds after which the lock of a killed request is ignored. */
+	const LOCK_TTL = 900;
+
+	/** @var int When this request took the lock, 0 when it does not hold it. */
+	private static $lock_since = 0;
+
 	public static function register_hooks() {
 		add_filter( 'upgrader_pre_install', array( __CLASS__, 'pre_install' ), 10, 2 );
 		add_action( 'admin_post_ai_site_connector_rollback', array( __CLASS__, 'handle_rollback' ) );
@@ -446,6 +455,76 @@ class AI_Site_Connector_Backup_Manager {
 		return $total;
 	}
 
+	/**
+	 * Take the lock that keeps updates and rollbacks of the plugin folder
+	 * from overlapping (R61UX-02). Held until the request ends, also when it
+	 * ends in exit or a fatal error.
+	 *
+	 * @return bool False when another request holds it.
+	 */
+	public static function acquire_lock() {
+		if ( ! class_exists( 'WP_Upgrader' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
+		}
+		$now    = time();
+		$locked = self::on_main_site(
+			static function () {
+				return WP_Upgrader::create_lock( self::LOCK, self::LOCK_TTL );
+			}
+		);
+		if ( ! $locked ) {
+			return false;
+		}
+		self::$lock_since = $now;
+		register_shutdown_function( array( __CLASS__, 'release_lock' ) );
+		return true;
+	}
+
+	/**
+	 * Release the lock if this request holds it. Past LOCK_TTL another
+	 * request may have taken it over, so it is left to expire.
+	 */
+	public static function release_lock() {
+		$since            = self::$lock_since;
+		self::$lock_since = 0;
+		if ( 0 === $since || time() - $since >= self::LOCK_TTL ) {
+			return;
+		}
+		self::on_main_site(
+			static function () {
+				return WP_Upgrader::release_lock( self::LOCK );
+			}
+		);
+	}
+
+	/**
+	 * Notice for a request that found the lock taken.
+	 *
+	 * @return string
+	 */
+	public static function busy_message() {
+		return __( 'An update or rollback is already running. Wait a minute, then reload this page to see the result.', 'ai-site-connector' );
+	}
+
+	/**
+	 * Run $callback on the main site of the main network: the lock is an
+	 * option, and every site of every network shares the plugin folder.
+	 *
+	 * @param callable $callback Callback.
+	 * @return mixed The callback's result.
+	 */
+	private static function on_main_site( callable $callback ) {
+		if ( ! is_multisite() ) {
+			return $callback();
+		}
+		switch_to_blog( get_main_site_id( get_main_network_id() ) );
+		try {
+			return $callback();
+		} finally {
+			restore_current_blog();
+		}
+	}
+
 	public static function handle_rollback() {
 		if ( ! current_user_can( 'update_plugins' ) ) {
 			wp_die( esc_html__( 'Insufficient permissions to rollback plugin.', 'ai-site-connector' ) );
@@ -471,6 +550,10 @@ class AI_Site_Connector_Backup_Manager {
 				),
 			)
 		);
+
+		if ( ! self::acquire_lock() ) {
+			self::redirect_with_flash( self::busy_message(), 'info' );
+		}
 
 		$result = self::rollback_to( $to_version );
 		if ( is_wp_error( $result ) ) {
@@ -503,7 +586,7 @@ class AI_Site_Connector_Backup_Manager {
 					)
 				),
 				'type' => 'error',
-				'url'  => admin_url( 'plugins.php?plugin_status=inactive&s=ai-site-connector' ),
+				'url'  => AI_Site_Connector_Updater::inactive_plugins_url( $result ),
 			);
 		}
 		if ( $error ) {
@@ -551,7 +634,9 @@ class AI_Site_Connector_Backup_Manager {
 	 *                                that failed its health check is not a
 	 *                                useful rollback target.
 	 * }
-	 * @return array{from:string, to:string, reactivation_error?:WP_Error}|WP_Error
+	 * @return array{from:string, to:string, network:bool, reactivation_error?:WP_Error}|WP_Error
+	 *         network is whether the plugin was network-active before the
+	 *         swap (R61QA-02).
 	 *         reactivation_error is set when the files were restored but
 	 *         activate_plugin() returned an error (R59UX-02). The plugin can
 	 *         be active all the same: check is_plugin_active().
@@ -677,6 +762,9 @@ class AI_Site_Connector_Backup_Manager {
 			if ( ! $swapped ) {
 				$restored = $fs->move( $retired, $dest );
 			}
+			if ( $swapped || $restored ) {
+				self::invalidate_opcache( $dest );
+			}
 		}
 		if ( ! $swapped ) {
 			$fs->delete( $staged, true );
@@ -718,13 +806,36 @@ class AI_Site_Connector_Backup_Manager {
 		delete_site_transient( 'update_plugins' );
 
 		$result = array(
-			'from' => $from,
-			'to'   => $to_version,
+			'from'    => $from,
+			'to'      => $to_version,
+			'network' => (bool) $activation['network'],
 		);
 		if ( $error ) {
 			$result['reactivation_error'] = $error;
 		}
 		return $result;
+	}
+
+	/**
+	 * Drop the cached bytecode of every PHP file under $dir (R61QA-01).
+	 * A rename leaves OPcache serving the files that were there before: for
+	 * good with opcache.validate_timestamps=0, else until the next recheck.
+	 *
+	 * @param string $dir Plugin directory that was just moved into place.
+	 */
+	private static function invalidate_opcache( $dir ) {
+		if ( ! function_exists( 'wp_opcache_invalidate' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/file.php';
+		}
+		if ( function_exists( 'wp_opcache_invalidate_directory' ) ) { // WordPress 6.2+.
+			wp_opcache_invalidate_directory( $dir );
+			return;
+		}
+		$files = new RecursiveIteratorIterator( new RecursiveDirectoryIterator( $dir, FilesystemIterator::SKIP_DOTS ) );
+		foreach ( $files as $file ) {
+			// Ignores files that are not PHP.
+			wp_opcache_invalidate( $file->getPathname(), true );
+		}
 	}
 
 	/**

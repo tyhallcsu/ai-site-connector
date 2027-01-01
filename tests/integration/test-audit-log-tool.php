@@ -99,6 +99,12 @@ asc_it(
 		$route = '/diagnostics/audit-log';
 		$bad   = asc_it_rest( 'GET', $route, array( 'since' => 'last tuesday' ) );
 		asc_assert_same( 400, $bad->get_status(), 'bad since' );
+		foreach ( array( 'since', 'until' ) as $key ) {
+			$rolled = asc_it_rest( 'GET', $route, array( $key => '2026-02-31' ) );
+			asc_assert_same( 400, $rolled->get_status(), 'impossible ' . $key . ' date (R62QA-05)' );
+			$data = $rolled->get_data();
+			asc_assert_same( 'asc_audit_bad_time', $data['code'], 'impossible ' . $key . ' date error code' );
+		}
 		$who = asc_it_rest( 'GET', $route, array( 'actor' => 'asc-it-no-such-user' ) );
 		asc_assert_same( 400, $who->get_status(), 'unknown actor' );
 		$big = asc_it_rest( 'GET', $route, array( 'limit' => AI_Site_Connector_Audit_Log::TOOL_MAX_LIMIT + 1 ) );

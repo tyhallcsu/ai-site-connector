@@ -281,6 +281,40 @@ asc_it(
 );
 
 asc_it(
+	'terms: hide_empty totals count an empty parent of a non-empty child, so paging reaches the child (R62API-02)',
+	function () {
+		$ids  = array();
+		$post = 0;
+		try {
+			foreach ( array( 'parent', 'child', 'empty' ) as $name ) {
+				$term = wp_insert_term( 'ASC IT R62 ' . $name, 'category', array( 'parent' => 'child' === $name ? $ids['parent'] : 0 ) );
+				asc_assert( ! is_wp_error( $term ), "could not create {$name} category fixture" );
+				$ids[ $name ] = (int) $term['term_id'];
+			}
+			$post = asc_it_post( array( 'post_status' => 'publish' ) );
+			wp_set_post_terms( $post, array( $ids['child'] ), 'category' );
+
+			$args = array( 'taxonomy' => 'category', 'search' => 'ASC IT R62', 'hide_empty' => true, 'limit' => 1 );
+			foreach ( array( $ids['parent'], $ids['child'] ) as $offset => $id ) {
+				$page = asc_it_rest( 'GET', '/terms', $args + array( 'offset' => $offset ) )->get_data();
+				asc_assert_same( array( $id ), wp_list_pluck( $page['items'], 'id' ), "page at offset {$offset}" );
+				asc_assert_same( 2, $page['total'], "total at offset {$offset}" );
+				asc_assert_same( 0 === $offset ? 1 : null, $page['next_offset'], "next_offset at offset {$offset}" );
+				$mcp = asc_it_mcp_call( 'wp_list_terms', $args + array( 'offset' => $offset ) );
+				asc_assert_same( $page, $mcp['data'], "wp_list_terms differs from REST at offset {$offset}" );
+			}
+		} finally {
+			if ( $post ) {
+				wp_delete_post( $post, true );
+			}
+			foreach ( array_reverse( $ids ) as $id ) {
+				wp_delete_term( $id, 'category' );
+			}
+		}
+	}
+);
+
+asc_it(
 	'terms: a non-public taxonomy is listed only to users who may assign or manage its terms (API-24)',
 	function () {
 		register_taxonomy(

@@ -157,6 +157,40 @@ class TaxonomiesTest extends TestCase {
 	}
 
 	/**
+	 * R62API-02: with hide_empty, core's fields=count leaves out an empty
+	 * parent that the page lists for its non-empty child.
+	 *
+	 * @dataProvider hide_empty_totals
+	 */
+	public function test_hide_empty_total_matches_the_listed_terms_r62api02( $taxonomy, $hide_empty, $fields, $total, $next ): void {
+		WP_Mock::userFunction( 'wp_validate_boolean', array( 'return_arg' => 0 ) );
+		$queries = array();
+		WP_Mock::userFunction( 'get_terms' )->andReturnUsing(
+			static function ( $query ) use ( &$queries ) {
+				$queries[] = $query;
+				if ( isset( $query['fields'] ) ) {
+					return 'ids' === $query['fields'] ? array( 3, 4 ) : '1';
+				}
+				return array( (object) array( 'term_id' => 3, 'name' => 'Parent', 'slug' => 'parent', 'parent' => 0, 'count' => 0, 'description' => '' ) );
+			}
+		);
+		$res = \AI_Site_Connector_Taxonomies::list_terms( array( 'taxonomy' => $taxonomy, 'hide_empty' => $hide_empty, 'limit' => 1 ) );
+		$this->assertSame( $fields, $queries[0]['fields'] );
+		$this->assertArrayNotHasKey( 'number', $queries[0] );
+		$this->assertSame( $hide_empty, $queries[0]['hide_empty'] );
+		$this->assertSame( $total, $res['total'] );
+		$this->assertSame( $next, $res['next_offset'] );
+	}
+
+	public static function hide_empty_totals(): array {
+		return array(
+			'hierarchical, hide_empty' => array( 'category', true, 'ids', 2, 1 ),
+			'hierarchical, all'        => array( 'category', false, 'count', 1, null ),
+			'flat, hide_empty'         => array( 'asc_assignable', true, 'count', 1, null ),
+		);
+	}
+
+	/**
 	 * R60API-03: a post_type that sanitize_key() empties or alters is
 	 * refused, not dropped (every taxonomy) or repaired (another type).
 	 *

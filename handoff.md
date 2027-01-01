@@ -1,6 +1,21 @@
 # Handoff — AI Site Connector
 
 <!-- autonomous-run:start -->
+## Round 60 done, no release cut (2026-12-31 20:48 MST)
+
+- **Audit:** main 8eee764, 4 read-only lanes (asc60-audit-sec, asc60-audit-api, asc60-audit-ux, asc60-audit-qa). 13 findings: 0 P1, 3 P2, 10 P3. All fixed.
+- **Round 60 fixes (merged, main CI green):**
+  - #673 R60API-06, R60UX-01 asc60-ux1 (f1fff9b).
+  - #674 R60UX-02, R60UX-03 asc60-ux2 (4cd0a31).
+  - #675 R60API-01, R60API-05 asc60-api1 (7f2487f).
+  - #676 R60API-03, R60SEC-01 asc60-api3 (8656b28).
+  - #677 R60QA-01, R60QA-02, R60QA-03 asc60-qa1 (dad5fff).
+  - #678 R60API-02, R60API-04 asc60-api2 (9fffea5).
+- **Release:** none cut this round; Tyler tags releases only when he asks. The latest release is v0.72.0 (#672, 8eee764), published after the "Round 59 done" block below was written.
+- **State:** no lanes running.
+- **Still proposed:** R15-03 (review-gate pipeline bug, external tool essremodel/claude-subagents, not this repo) and DX-01.
+- **Open questions:** none. Q3, Q4, Q6 and Q9 stay DECIDED (see the round 10 block below).
+
 ## Round 59 done, no release cut (2026-12-31 17:40 MST)
 
 - **Audit:** main 2461ca2, 4 read-only lanes (asc59-audit-sec, asc59-audit-api, asc59-audit-ux, asc59-audit-qa). 10 findings: 0 P1, 2 P2, 8 P3. All fixed.

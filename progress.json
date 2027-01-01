@@ -1,7 +1,7 @@
 {
-  "headline": "AI Site Connector: round 59 done (10 findings fixed), no release cut; no lanes running",
-  "updated": "2026-12-31 17:40 MST",
-  "state": "Round 59 done: audit of main 2461ca2 by 4 read-only lanes (asc59-audit-sec/api/ux/qa) found 10 findings (0 P1, 2 P2, 8 P3), all fixed. Merged, main CI green: #665 asc59-api2 cf7361d (R59API-02, R59API-03); #666 asc59-ux1 aaeca9c (R59UX-01, R59UX-02); #668 asc59-qa1 9ad1354 (R59QA-02); #667 asc59-ux2 82a9523 (R59UX-03); #670 asc59-qa2 7178715 (R59QA-01, R59QA-03); #669 asc59-api1 2e4c767 (R59API-01, R59API-04). No release cut this round; the latest release is v0.71.0 (#664, 2461ca2). No lanes running. #662 (8ad0115) fixed dependency drift and issue #649 is closed. Round 58 done: audit of main 9715c12 by 4 read-only lanes (asc58-audit-sec/api/ux/qa) found 14 findings (0 P1, 6 P2, 8 P3), all fixed. Merged, main CI green: #654 asc58-sec1 d58b66b (R58SEC-01); #656 asc58-api1 2c4be8d (R58API-03); #657 asc58-api2 b753a60 (R58API-01, R58API-02, R58QA-01, R58UX-01, R58API-06, R58UX-02, R58UX-03, R58UX-04); #655 asc58-sec2 56ee256 (R58SEC-02); #658 asc58-api3 818e905 (R58API-04); #659 asc58-api4 ce99924 (R58API-05, R58QA-02). R15-03 (review-gate pipeline bug, external tool) and DX-01 stay proposed. The release ZIP budget was raised to 768 KiB. Q3, Q4, Q6, Q9 DECIDED by Tyler 2026-12-16.",
+  "headline": "AI Site Connector: round 60 done (13 findings fixed), no release cut; no lanes running",
+  "updated": "2026-12-31 20:48 MST",
+  "state": "Round 60 done: audit of main 8eee764 by 4 read-only lanes (asc60-audit-sec/api/ux/qa) found 13 findings (0 P1, 3 P2, 10 P3), all fixed. Merged, main CI green: #673 asc60-ux1 f1fff9b (R60API-06, R60UX-01); #674 asc60-ux2 4cd0a31 (R60UX-02, R60UX-03); #675 asc60-api1 7f2487f (R60API-01, R60API-05); #676 asc60-api3 8656b28 (R60API-03, R60SEC-01); #677 asc60-qa1 dad5fff (R60QA-01, R60QA-02, R60QA-03); #678 asc60-api2 9fffea5 (R60API-02, R60API-04). No release cut this round; the latest release is v0.72.0 (#672, 8eee764). No lanes running. Round 59 done: audit of main 2461ca2 by 4 read-only lanes (asc59-audit-sec/api/ux/qa) found 10 findings (0 P1, 2 P2, 8 P3), all fixed. Merged, main CI green: #665 asc59-api2 cf7361d (R59API-02, R59API-03); #666 asc59-ux1 aaeca9c (R59UX-01, R59UX-02); #668 asc59-qa1 9ad1354 (R59QA-02); #667 asc59-ux2 82a9523 (R59UX-03); #670 asc59-qa2 7178715 (R59QA-01, R59QA-03); #669 asc59-api1 2e4c767 (R59API-01, R59API-04). No release was cut in round 59; v0.72.0 (#672, 8eee764) was released afterwards. #662 (8ad0115) fixed dependency drift and issue #649 is closed. Round 58 done: audit of main 9715c12 by 4 read-only lanes (asc58-audit-sec/api/ux/qa) found 14 findings (0 P1, 6 P2, 8 P3), all fixed. Merged, main CI green: #654 asc58-sec1 d58b66b (R58SEC-01); #656 asc58-api1 2c4be8d (R58API-03); #657 asc58-api2 b753a60 (R58API-01, R58API-02, R58QA-01, R58UX-01, R58API-06, R58UX-02, R58UX-03, R58UX-04); #655 asc58-sec2 56ee256 (R58SEC-02); #658 asc58-api3 818e905 (R58API-04); #659 asc58-api4 ce99924 (R58API-05, R58QA-02). R15-03 (review-gate pipeline bug, external tool) and DX-01 stay proposed. The release ZIP budget was raised to 768 KiB. Q3, Q4, Q6, Q9 DECIDED by Tyler 2026-12-16.",
   "lanes": [
     {
       "id": "asc2-mcptools",
@@ -2067,6 +2067,48 @@
       "account": "Claude worker (cli-subagents picker)",
       "status": "done",
       "result": "PR #669 merged (2e4c767)"
+    },
+    {
+      "id": "asc60-ux1",
+      "what": "Round 60: R60API-06, R60UX-01.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #673 merged (f1fff9b)"
+    },
+    {
+      "id": "asc60-ux2",
+      "what": "Round 60: R60UX-02, R60UX-03.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #674 merged (4cd0a31)"
+    },
+    {
+      "id": "asc60-api1",
+      "what": "Round 60: R60API-01, R60API-05.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #675 merged (7f2487f)"
+    },
+    {
+      "id": "asc60-api3",
+      "what": "Round 60: R60API-03, R60SEC-01.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #676 merged (8656b28)"
+    },
+    {
+      "id": "asc60-qa1",
+      "what": "Round 60: R60QA-01, R60QA-02, R60QA-03.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #677 merged (dad5fff)"
+    },
+    {
+      "id": "asc60-api2",
+      "what": "Round 60: R60API-02, R60API-04.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #678 merged (9fffea5)"
     }
   ],
   "questions": [
@@ -11235,6 +11277,331 @@
       "lane": "asc59-ux2",
       "pr": 667,
       "sha": "82a9523"
+    },
+    {
+      "id": "R60SEC-01",
+      "title": "Trailing line break in the REST route bypasses the expensive and batch-weighted rate limits",
+      "category": "security",
+      "severity": "P3",
+      "effort": "S",
+      "value": 3,
+      "evidence": "includes/class-rate-limiter.php:301 normalises the route with strtolower( untrailingslashit( get_route() ) ), which strips only slashes, not a trailing \\n. Core's route regex ends in $ without the D modifier, so it still dispatches such a route (the plugin documents this at includes/class-permissions.php:2618-2619 and mu-plugin/site-guard.php:575). The limiter then compares exact strings: :328 in_array( $route, $limits['expensive_routes'], true ) misses, so POST /?rest_route=/ai-site-connector/v1/content/search-replace%0A never touches the expensive bucket (default 10/min, :84). own_weight() (:380-388) compares exactly with '/ai-site-connector/v1/mcp', so an MCP batch sent to /mcp%0A costs 1 instead of up to 20 (MAX_BATCH, includes/class-mcp-server.php:62, 518). request_weight() (:363-370) compares exactly with '/batch/v1', so a core batch sent to /batch/v1%0A by an AI credential costs 1 instead of one per sub-request. Tools called inside an MCP batch still hit the expensive bucket, because their inner dispatches use clean routes. Confirmed by code reading, not executed. No matching entry found in progress.json; line 15553 is the separate wp://post/{id} trailing-newline issue.",
+      "why": "A credential that may call an expensive route can run it up to 120 times a minute instead of 10, and can send up to 20 times more MCP messages than the request limit allows, defeating the limiter's protection against a runaway or leaked token.",
+      "fix": "Strip trailing line breaks as well as slashes from the route once in enforce(), before the health, expensive-route and weight comparisons, and add tests for an expensive route, /mcp and /batch/v1 with a trailing \\n.",
+      "files": [
+        "includes/class-rate-limiter.php",
+        "tests/phpunit/test-class-rate-limiter.php"
+      ],
+      "status": "merged",
+      "round": 60,
+      "rank": "",
+      "score": 23,
+      "star": true,
+      "star_round": 60,
+      "lane": "asc60-api3",
+      "pr": 676,
+      "sha": "8656b28"
+    },
+    {
+      "id": "R60API-01",
+      "title": "OpenAPI 3.0.3 document emits array schemas without the required items",
+      "category": "api",
+      "severity": "P3",
+      "effort": "S",
+      "value": 3,
+      "evidence": "includes/class-openapi.php:723-728 responses() publishes each catalog output_schema through to_openapi_schema() (:842-863). That function converts nullable types and recurses into items and properties, but never adds items when the type is array. Many output schemas declare a bare array: list_taxonomies items (includes/class-rest-controller.php:949-953), and in includes/class-extension-tools.php the batch-update items (output_schema at :436), list_blocks blocks (:472), acf_fields fields (:563), woocommerce_products items (:601), and network_sites site_allowlist and items (:638). generate() labels the document openapi 3.0.3, whose Schema Object says items MUST be present if type is array (rule taken from the OpenAPI spec). tests/openapi/validate.py only runs OpenAPIV30SpecValidator, and no OpenAPI test asserts that arrays have items. Not run: I did not generate the document or run a validator.",
+      "why": "Strict OpenAPI importers and code generators can reject the published document or the affected operations because of array schemas with no items.",
+      "fix": "In to_openapi_schema(), add an empty-object items schema (serialized as {}) to any array type without items, bump SPEC_REVISION, and add a recursive test that every array schema has items.",
+      "files": [
+        "includes/class-openapi.php",
+        "tests/phpunit/test-class-openapi.php",
+        "tests/integration/test-openapi.php"
+      ],
+      "status": "merged",
+      "round": 60,
+      "rank": "",
+      "score": 23,
+      "star": true,
+      "star_round": 60,
+      "lane": "asc60-api1",
+      "pr": 675,
+      "sha": "7f2487f"
+    },
+    {
+      "id": "R60API-02",
+      "title": "MCP title completion and block-part search miss non-ASCII text in another case",
+      "category": "api",
+      "severity": "P3",
+      "effort": "S",
+      "value": 3,
+      "evidence": "includes/mcp/class-mcp-completions.php:197 re-checks every title found by the database search with stripos( post_title, $search ) and skips the post on false. stripos() does not fold multibyte characters, so '\u00e9cole' does not match '\u00c9cole' and '\u043c\u043e\u0441\u043a\u0432\u0430' does not match '\u041c\u043e\u0441\u043a\u0432\u0430'. WordPress's usual MySQL collations are case- and accent-insensitive, so the query finds these posts and this line drops them. The same gap is in includes/mcp/class-mcp-read-tools.php:1150 (strtolower on the search) and :1512 (strpos on strtolower( $value )), used for templates and template parts (:1418) and registered patterns (:1482). progress.json has no entry for it.",
+      "why": "On non-English sites, completion/complete and wp_list_block_parts return nothing for titles that exist, so an agent concludes the post or template is missing.",
+      "fix": "Compare with mb_stripos()/mb_strtolower() in UTF-8, falling back to the current functions without mbstring. In completions, skip the PHP re-check on WordPress 6.2+, where search_columns already limits the query to titles.",
+      "files": [
+        "includes/mcp/class-mcp-completions.php",
+        "includes/mcp/class-mcp-read-tools.php",
+        "tests/phpunit/test-mcp-completions-r5api29.php",
+        "tests/phpunit/test-mcp-read-tools-totals.php"
+      ],
+      "status": "merged",
+      "round": 60,
+      "rank": "",
+      "score": 23,
+      "star": true,
+      "star_round": 60,
+      "lane": "asc60-api2",
+      "pr": 678,
+      "sha": "9fffea5"
+    },
+    {
+      "id": "R60API-03",
+      "title": "R57API-02 incomplete: taxonomies post_type filter still widens or is repaired when invalid",
+      "category": "api",
+      "severity": "P3",
+      "effort": "S",
+      "value": 2,
+      "evidence": "includes/class-taxonomies.php:63-66 runs sanitize_key() on post_type and validates only when the result is not empty. A value such as '!!!' or '/' becomes '', so the filter at :70 is skipped and every visible taxonomy is returned with post_type ''. 'po!st' is silently repaired to 'post'. REST /taxonomies declares a plain string with no pattern (includes/rest/class-rest-content.php:60-73), the catalog and MCP schema is the same (includes/class-rest-controller.php:943-948), and WP-CLI passes the raw flag (includes/class-wp-cli.php:888). R57API-02, R58API-04, R58API-05 and R59QA-01 fixed this pattern in other services but do not name this one. The integration test covers only 'no_such_type' (tests/integration/test-mcp-parity-tools.php:206).",
+      "why": "A malformed filter returns all taxonomies as if they applied to the requested post type, instead of a 400.",
+      "fix": "Refuse a non-empty post_type that sanitize_key() empties or alters (ignoring case), as Params::key_filter() does, while still accepting only one value.",
+      "files": [
+        "includes/class-taxonomies.php",
+        "tests/phpunit/test-class-taxonomies.php",
+        "tests/integration/test-mcp-parity-tools.php"
+      ],
+      "status": "merged",
+      "round": 60,
+      "rank": "",
+      "score": 17,
+      "star": true,
+      "star_round": 60,
+      "lane": "asc60-api3",
+      "pr": 676,
+      "sha": "8656b28"
+    },
+    {
+      "id": "R60API-04",
+      "title": "wp_list_block_parts search ignores slugs and matches body text for synced patterns",
+      "category": "api",
+      "severity": "P3",
+      "effort": "S",
+      "value": 2,
+      "evidence": "The tool description says 'search (title/slug)' (includes/mcp/class-mcp-read-tools.php:241) and the CLI help says 'Match title or slug' (list-block-parts in includes/cli/trait-cli-tool-commands.php). Templates and registered patterns do match title and slug or name (:1418, :1482). synced_patterns() instead sets only $query['s'] = $search (:1296-1297) with no search_columns. WordPress core's default search covers post_title, post_excerpt and post_content, not post_name. A wp_block is therefore not found by its slug, and every pattern whose markup contains the word is returned. The integration tests search only by title (tests/integration/test-mcp-site-structure.php:217, :264).",
+      "why": "An agent looking up a shared pattern by slug gets no result, or gets unrelated patterns that only mention the word, and may edit the wrong shared block.",
+      "fix": "Make the wp_block search match post_title or post_name only, in the query so the scan caps and totals stay correct, and test a slug-only match and a content-only non-match.",
+      "files": [
+        "includes/mcp/class-mcp-read-tools.php",
+        "tests/integration/test-mcp-site-structure.php",
+        "tests/phpunit/test-mcp-read-tools-totals.php"
+      ],
+      "status": "merged",
+      "round": 60,
+      "rank": "",
+      "score": 17,
+      "star": true,
+      "star_round": 60,
+      "lane": "asc60-api2",
+      "pr": 678,
+      "sha": "9fffea5"
+    },
+    {
+      "id": "R60API-05",
+      "title": "OpenAPI lists only Basic auth on sites where discovery advertises OAuth Bearer",
+      "category": "api",
+      "severity": "P3",
+      "effort": "S",
+      "value": 2,
+      "evidence": "includes/class-openapi.php:313-322 always emits basicAuth as the only securitySchemes entry and the only global security requirement, and info.description says all endpoints authenticate via HTTP Basic Auth. includes/class-discovery.php:331-339 adds 'oauth2_bearer' to the schemes it says the MCP and REST endpoints accept when OAuth is configured, and :167 sends a Bearer challenge. The permission layer supports such clients (includes/class-permissions.php:1987-2026). No OpenAPI test or progress.json entry mentions securitySchemes or a bearer scheme.",
+      "why": "On an OAuth-enabled site the two machine-readable documents disagree, and a client generated from /openapi.json has no way to send its Bearer token.",
+      "fix": "When discovery's auth methods include oauth2_bearer, add an http bearer scheme and list it as an alternative in security, adjust the description, and make the cached document vary with that setting.",
+      "files": [
+        "includes/class-openapi.php",
+        "includes/class-discovery.php",
+        "tests/phpunit/test-class-openapi.php",
+        "tests/integration/test-openapi-cache.php"
+      ],
+      "status": "merged",
+      "round": 60,
+      "rank": "",
+      "score": 17,
+      "star": true,
+      "star_round": 60,
+      "lane": "asc60-api1",
+      "pr": 675,
+      "sha": "7f2487f"
+    },
+    {
+      "id": "R60API-06",
+      "title": "R5API-27 incomplete: edit_block before/after is cut mid-character by byte substr",
+      "category": "api",
+      "severity": "P3",
+      "effort": "S",
+      "value": 2,
+      "evidence": "includes/class-block-edit.php:486-489 clip() cuts block markup with substr( $markup, 0, 20000 ), which can split a UTF-8 character. edit() puts the result in block_edit.before and block_edit.after (:174-175), after the update call at :158 has already run. R5API-27 fixed the same defect only in class-integrations.php, whose bounded() comment says a partial sequence breaks JSON output. On REST and MCP, core's wp_json_encode() should repair the string, leaving a damaged character. WP-CLI edit-block prints through WP_CLI::print_value() (run_catalog_tool() in includes/cli/trait-cli-tool-commands.php). To my knowledge that uses plain json_encode(), which returns false on invalid UTF-8; WP-CLI is not vendored here, so I could not confirm it. No block test covers the clipping.",
+      "why": "For a non-ASCII block over 20,000 bytes the echoed markup is damaged, and WP-CLI probably prints an empty line with exit 0 after --apply, hiding the snapshot_id needed for rollback.",
+      "fix": "Cut with mb_strcut() in UTF-8 plus the continuation-byte fallback that Integrations::bounded() already has, ideally as one shared helper, and test a multibyte block that straddles the limit.",
+      "files": [
+        "includes/class-block-edit.php",
+        "includes/class-integrations.php",
+        "includes/class-params.php",
+        "tests/phpunit/test-class-extension-tools.php"
+      ],
+      "status": "merged",
+      "round": 60,
+      "rank": "",
+      "score": 17,
+      "star": true,
+      "star_round": 60,
+      "lane": "asc60-ux1",
+      "pr": 673,
+      "sha": "f1fff9b"
+    },
+    {
+      "id": "R60UX-01",
+      "title": "Expiry reminder email says to rotate or extend, but neither moves the expiry date",
+      "category": "ux",
+      "severity": "P2",
+      "effort": "S",
+      "value": 4,
+      "evidence": "includes/class-app-password-meta.php:572-573: the reminder email says 'Rotate or extend it from Tools \u2192 AI Site Connector \u2192 Credentials before then.' Rotation copies the old extras, expiry included (includes/class-application-passwords.php:421-423 comment, :438 get_extras, :467-468 set_extras), and the rotate confirm text says the new password keeps 'the same scopes/IP/expiry' (includes/admin/class-admin-app-passwords.php:2080-2082). Extending is not possible: each Credentials row has only Rotate and Revoke forms (class-admin-app-passwords.php:1987-2000), and set_expires_at() (class-app-password-meta.php:751) has no caller in includes/, only in tests. The reminder tests (tests/phpunit/test-local-times-r14ux05.php:136-173) check only the date and plural wording. Related to R19UX-01, which only stopped rotation of already expired passwords; progress.json has no entry quoting this email's advice.",
+      "why": "An admin who follows the email swaps the secret in their AI client, and access still stops on the original date when the daily sweep revokes the new password.",
+      "fix": "Change both plural forms to say: generate a new Application Password with a later expiry, switch the client to it, then revoke this one, noting that rotating keeps the same expiry; assert that text in the reminder test.",
+      "files": [
+        "includes/class-app-password-meta.php",
+        "tests/phpunit/test-local-times-r14ux05.php"
+      ],
+      "status": "merged",
+      "round": 60,
+      "rank": "",
+      "score": 39,
+      "star": true,
+      "star_round": 60,
+      "lane": "asc60-ux1",
+      "pr": 673,
+      "sha": "f1fff9b"
+    },
+    {
+      "id": "R60UX-02",
+      "title": "Pre-flight audit rows still store translated hint text (R14UX-04 fix is incomplete)",
+      "category": "ux",
+      "severity": "P3",
+      "effort": "S",
+      "value": 2,
+      "evidence": "includes/admin/class-admin-app-passwords.php:1270-1281 records 'Pre-flight %1$s (code %2$s): %3$s' with $preflight['hint'] as the third value. The hint comes from AI_Site_Connector_Diagnostics::auth_probe(), which builds it with __() (includes/class-diagnostics.php:1201, 1233, 1243-1249, 1258, 1261-1270). R14UX-04 (merged) named these pre_flight rows; its fix made only the format string English. The guard test misses it because translated_assignments() stops at the enclosing function (tests/phpunit/test-admin-conventions.php:555-570), so a gettext value returned by another method is not seen. The live sign-in row already avoids this by storing only status and code (class-diagnostics.php:1355-1366).",
+      "why": "On a non-English site, these log, CSV and webhook messages mix English with the acting admin's language, against the plugin's rule that audit rows are stored in English.",
+      "fix": "Record only the status and code, as the live sign-in row does, keep the translated hint for the on-screen notice, and add a test that a translated hint never reaches record().",
+      "files": [
+        "includes/admin/class-admin-app-passwords.php",
+        "tests/phpunit/test-creds-r57ux.php"
+      ],
+      "status": "merged",
+      "round": 60,
+      "rank": "",
+      "score": 17,
+      "star": true,
+      "star_round": 60,
+      "lane": "asc60-ux2",
+      "pr": 674,
+      "sha": "4cd0a31"
+    },
+    {
+      "id": "R60UX-03",
+      "title": "Double-clicking Create AI user can show 'already exists' instead of the success step",
+      "category": "ux",
+      "severity": "P3",
+      "effort": "S",
+      "value": 2,
+      "evidence": "The Create AI user form (includes/admin/class-admin-wizard.php:331) has no data-asc-submit-once, and handle_create_user() (:21-100) has no repeat check. If the first request has created the user, a second POST gets username_exists (includes/class-user-manager.php:234-244), flashes that error and redirects to the wizard (class-admin-wizard.php:84-90) instead of to Credentials with the new user chosen (:98-99). Both use the same per-user flash, so the error can replace the success message. This is a sibling of R57UX-06 and R58UX-01, which covered other forms. Found by code reading, not reproduced in a browser.",
+      "why": "The admin is told the creation failed when it worked, and may create a second AI user under the suggested alternative name.",
+      "fix": "Add data-asc-submit-once to the form so assets/admin.js blocks the second submit, and assert the attribute in the wizard tests and snapshot.",
+      "files": [
+        "includes/admin/class-admin-wizard.php",
+        "tests/phpunit/test-admin-wizard-r19ux.php",
+        "tests/admin-snapshots/html/wizard.html"
+      ],
+      "status": "merged",
+      "round": 60,
+      "rank": "",
+      "score": 17,
+      "star": true,
+      "star_round": 60,
+      "lane": "asc60-ux2",
+      "pr": 674,
+      "sha": "4cd0a31"
+    },
+    {
+      "id": "R60QA-01",
+      "title": "R59UX-02 incomplete: automatic rollback reports success when the plugin stays inactive",
+      "category": "qa",
+      "severity": "P2",
+      "effort": "S",
+      "value": 3,
+      "evidence": "includes/class-updater.php:1189-1247 auto_rollback() checks only is_wp_error( $result ). Since #666 rollback_to() returns a normal array with a reactivation_error key when the files were restored but activation failed (includes/class-backup-manager.php:712-728); auto_rollback() never reads that key. At :1222-1224 it calls AI_Site_Connector_Plugin::restore_activation( $activation, false ) and discards the return value (true|WP_Error|null, includes/class-plugin.php:387-393), and does not check is_plugin_active() again. It then always records 'update_auto_rollback' ('Rolled back automatically ...') and flashes 'v%3$s was restored automatically'. If rollback_to() itself failed to reactivate, the log holds update_rollback_failed followed by this success row, the same contradiction R59UX-02 removed from manual rollback. The redirect goes to plugins.php?asc_update_check=1, where the flash is printed by this plugin's own plugins_screen_notice() (:2089-2116), so an inactive plugin shows no notice at all. R59UX-02 changed only class-backup-manager.php.",
+      "why": "After a bad update the connector can stay switched off while the audit log says it was restored, and the admin sees no message about it.",
+      "fix": "Keep the restore_activation() result, re-check is_plugin_active() after the last attempt, and when the plugin is inactive record a failure with the reason instead of update_auto_rollback and redirect to plugins.php?plugin_status=inactive&s=ai-site-connector as rollback_outcome() does.",
+      "files": [
+        "includes/class-updater.php",
+        "tests/phpunit/test-class-updater.php",
+        "tests/integration/test-updater.php",
+        "languages/ai-site-connector.pot"
+      ],
+      "status": "merged",
+      "round": 60,
+      "rank": "",
+      "score": 33,
+      "star": true,
+      "star_round": 60,
+      "lane": "asc60-qa1",
+      "pr": 677,
+      "sha": "dad5fff"
+    },
+    {
+      "id": "R60QA-02",
+      "title": "Update now rolls back a working update when activation only reports unexpected output",
+      "category": "qa",
+      "severity": "P2",
+      "effort": "S",
+      "value": 3,
+      "evidence": "includes/class-updater.php:971-983: after the swap, any WP_Error from restore_activation() sets $reactivation_failed and $reactivation_error and records update_reactivation_failed; is_plugin_active() is not checked afterwards. health_failure() (:1142-1149) returns a failure as soon as $reactivation_error is not null, before it looks at the baseline or runs the loopback probe, so :1001-1005 calls auto_rollback(). But activate_plugin() returns unexpected_output after it has already activated the plugin, as this repo documents in includes/class-backup-manager.php:554-557 and in the record_rollback() docblock, where R59UX-02 made manual rollback treat 'error but active' as completed. The update call passes $silent = false, so activation hooks run and any text they or another plugin print (for example a PHP notice with display_errors on) triggers this. With the health check disabled, :1022-1025 redirects to the inactive plugins list although the plugin is active. No progress.json entry covers the update path.",
+      "why": "A site where anything prints output during activation has a healthy new version removed each time Update now is used, so it can stay on an old release, including one with security holes.",
+      "fix": "After restore_activation() returns an error, treat it as a failed reactivation only when is_plugin_active() is false; otherwise record the reported code as a warning and let the loopback probe decide.",
+      "files": [
+        "includes/class-updater.php",
+        "tests/phpunit/test-class-updater.php",
+        "tests/integration/test-updater.php",
+        "tests/zip-upgrade-smoke.sh"
+      ],
+      "status": "merged",
+      "round": 60,
+      "rank": "",
+      "score": 33,
+      "star": true,
+      "star_round": 60,
+      "lane": "asc60-qa1",
+      "pr": 677,
+      "sha": "dad5fff"
+    },
+    {
+      "id": "R60QA-03",
+      "title": "No test runs the post-update health check or auto_rollback() through Update now",
+      "category": "qa",
+      "severity": "P3",
+      "effort": "M",
+      "value": 3,
+      "evidence": "includes/class-updater.php:1189 auto_rollback() is private and no test names or reaches it. tests/zip-upgrade-smoke.sh is the only test that executes handle_run_update(), but it first kills its PHP server and sets home/siteurl back to http://127.0.0.1, which the script no longer serves, before the seed_and_run calls. loopback_health() therefore gets no valid answer, the baseline is not ok, and health_failure() returns '' at :1150-1152; the script asserts only the checksum, update_completed and update_reactivated rows. tests/phpunit/test-class-updater.php:834-850 tests health_failure() alone with stub probes, and the OPS-03 case in tests/integration/test-backup-rollback.php calls Backup_Manager::rollback_to() directly with the options auto_rollback() would pass. The other phpunit references to handle_run_update() only match its source text.",
+      "why": "The safety net for a release that breaks on load has no end-to-end coverage, which is how R60QA-01 and R60QA-02 stayed unnoticed in a path that replaces plugin files on live sites.",
+      "fix": "In zip-upgrade-smoke.sh keep a local server running for Update now, assert that a healthy 99.0.0 passes the probe, then update to a re-stamped ZIP whose health response fails and assert the previous version is back, active and audited as update_health_failed plus update_auto_rollback.",
+      "files": [
+        "tests/zip-upgrade-smoke.sh"
+      ],
+      "status": "merged",
+      "round": 60,
+      "rank": "",
+      "score": 18,
+      "star": true,
+      "star_round": 60,
+      "lane": "asc60-qa1",
+      "pr": 677,
+      "sha": "dad5fff"
     }
   ],
   "done": [
@@ -11481,7 +11848,7 @@
     "SEC2-02": "OPS-02",
     "SEC2-10": "OPS-01"
   },
-  "round": 59,
+  "round": 60,
   "roadmap": [
     {
       "id": "A1",
@@ -18100,6 +18467,85 @@
       "issue": 649,
       "pr": 662,
       "sha": "8ad0115"
+    },
+    {
+      "id": "R59-REL",
+      "area": "Program: next up",
+      "lane": "",
+      "title": "Release v0.72.0 after round 59",
+      "status": "merged",
+      "star": true,
+      "pr": 672,
+      "sha": "8eee764"
+    },
+    {
+      "id": "R60-AUDIT",
+      "area": "Review",
+      "lane": "",
+      "title": "Audit main 8eee764: security, API/MCP, admin UX/a11y, QA/compat",
+      "status": "done",
+      "star": true,
+      "round": 60
+    },
+    {
+      "id": "R60-673",
+      "area": "Program: next up",
+      "lane": "asc60-ux1",
+      "title": "Round 60 fixes (#673): R60API-06, R60UX-01",
+      "status": "merged",
+      "star": true,
+      "pr": 673,
+      "sha": "f1fff9b"
+    },
+    {
+      "id": "R60-674",
+      "area": "Program: next up",
+      "lane": "asc60-ux2",
+      "title": "Round 60 fixes (#674): R60UX-02, R60UX-03",
+      "status": "merged",
+      "star": true,
+      "pr": 674,
+      "sha": "4cd0a31"
+    },
+    {
+      "id": "R60-675",
+      "area": "Program: next up",
+      "lane": "asc60-api1",
+      "title": "Round 60 fixes (#675): R60API-01, R60API-05",
+      "status": "merged",
+      "star": true,
+      "pr": 675,
+      "sha": "7f2487f"
+    },
+    {
+      "id": "R60-676",
+      "area": "Program: next up",
+      "lane": "asc60-api3",
+      "title": "Round 60 fixes (#676): R60API-03, R60SEC-01",
+      "status": "merged",
+      "star": true,
+      "pr": 676,
+      "sha": "8656b28"
+    },
+    {
+      "id": "R60-677",
+      "area": "Program: next up",
+      "lane": "asc60-qa1",
+      "title": "Round 60 fixes (#677): R60QA-01, R60QA-02, R60QA-03",
+      "status": "merged",
+      "star": true,
+      "pr": 677,
+      "sha": "dad5fff"
+    },
+    {
+      "id": "R60-678",
+      "area": "Program: next up",
+      "lane": "asc60-api2",
+      "title": "Round 60 fixes (#678): R60API-02, R60API-04",
+      "status": "merged",
+      "star": true,
+      "pr": 678,
+      "sha": "9fffea5"
     },
     {
       "id": "P59-104",

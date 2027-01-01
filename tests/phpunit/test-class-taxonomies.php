@@ -22,7 +22,7 @@ class TaxonomiesTest extends TestCase {
 			'get_taxonomies',
 			array(
 				'return' => array(
-					'category'        => $this->tax( true, false, 'manage_categories' ),
+					'category'        => $this->tax( true, false, 'manage_categories', true ),
 					'asc_admin_only'  => $this->tax( false, true, 'manage_asc_admin_only' ),
 					'asc_assignable'  => $this->tax( false, true, 'assign_asc_assignable' ),
 					'asc_hidden'      => $this->tax( false, false, 'manage_asc_hidden' ),
@@ -43,10 +43,11 @@ class TaxonomiesTest extends TestCase {
 		WP_Mock::tearDown();
 	}
 
-	private function tax( $is_public, $show_ui, $cap ) {
+	private function tax( $is_public, $show_ui, $cap, $hierarchical = false ) {
 		return (object) array(
 			'public'  => $is_public,
 			'show_ui' => $show_ui,
+			'hierarchical' => $hierarchical,
 			'cap'     => (object) array( 'assign_terms' => $cap, 'manage_terms' => $cap ),
 		);
 	}
@@ -121,5 +122,40 @@ class TaxonomiesTest extends TestCase {
 			$this->assertSame( array( 5, 7 ), $query['include'] );
 			$this->assertSame( array( 'news' ), $query['slug'] );
 		}
+	}
+
+	/**
+	 * R59API-01: core ignores number/offset when parent is set on a flat
+	 * taxonomy, so parent=0 (every term) must not reach either query there.
+	 *
+	 * @dataProvider parent_filters
+	 */
+	public function test_parent_zero_is_dropped_only_for_flat_taxonomies_r59api01( $taxonomy, $parent, $expected ): void {
+		WP_Mock::userFunction( 'wp_validate_boolean', array( 'return_arg' => 0 ) );
+		$queries = array();
+		WP_Mock::userFunction( 'get_terms' )->andReturnUsing(
+			static function ( $query ) use ( &$queries ) {
+				$queries[] = $query;
+				return isset( $query['fields'] ) ? '0' : array();
+			}
+		);
+		$res = \AI_Site_Connector_Taxonomies::list_terms( array( 'taxonomy' => $taxonomy, 'parent' => $parent, 'limit' => 1, 'offset' => 2 ) );
+		$this->assertIsArray( $res );
+		$this->assertCount( 2, $queries );
+		foreach ( $queries as $query ) {
+			$this->assertSame( $expected, $query['parent'] ?? null );
+		}
+		$this->assertSame( 1, $queries[1]['number'] );
+		$this->assertSame( 2, $queries[1]['offset'] );
+	}
+
+	public static function parent_filters(): array {
+		return array(
+			'flat, top level'         => array( 'asc_assignable', 0, null ),
+			'flat, any'               => array( 'asc_assignable', -1, null ),
+			'flat, children'          => array( 'asc_assignable', 7, 7 ),
+			'hierarchical, top level' => array( 'category', 0, 0 ),
+			'hierarchical, children'  => array( 'category', 7, 7 ),
+		);
 	}
 }

@@ -161,6 +161,38 @@ asc_it(
 );
 
 asc_it(
+	'openapi: spent pack links and refused file types answer a documented status (R59API-04)',
+	function () {
+		$doc   = AI_Site_Connector_OpenAPI::generate();
+		$token = str_repeat( 'a', 32 );
+		$calls = array(
+			array( 'GET', '/connection-pack/{token}', '/connection-pack/' . $token, array(), '410' ),
+			array( 'POST', '/connection-pack/{token}', '/connection-pack/' . $token, array(), '410' ),
+			array(
+				'POST',
+				'/media/upload',
+				'/media/upload',
+				array( 'filename' => 'asc-it-r59api04.exe', 'data' => base64_encode( 'not an image' ) ),
+				'415',
+			),
+		);
+		asc_it_with_permissions(
+			array( 'upload_media' => true ),
+			static function () use ( $calls, $doc ) {
+				foreach ( $calls as $call ) {
+					list( $method, $path, $route, $params, $expected ) = $call;
+					$res = asc_it_rest( $method, $route, $params );
+					asc_assert_same( $expected, (string) $res->get_status(), "{$method} {$path}: " . wp_json_encode( $res->get_data() ) );
+					asc_assert( isset( $doc['paths'][ $path ][ strtolower( $method ) ]['responses'][ $expected ] ), "{$method} {$path}: {$expected} is not documented" );
+				}
+			}
+		);
+		asc_assert( isset( $doc['paths']['/media/sideload']['post']['responses']['502'] ), 'sideload documents a failed download' );
+		asc_assert( isset( $doc['paths']['/media/upload']['post']['responses']['501'] ), 'upload documents missing sodium' );
+	}
+);
+
+asc_it(
 	'openapi: routes driven into a 409 document it (R20QA-02)',
 	function () {
 		$doc    = AI_Site_Connector_OpenAPI::generate();

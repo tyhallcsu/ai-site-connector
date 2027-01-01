@@ -4,6 +4,9 @@
  * url (siteurl), email (admin_email) or any setting outside the
  * allowlist through core's /wp/v2/settings route.
  *
+ * R62SEC-01: nor write options through WooCommerce's /wc-admin/options
+ * and /wc-admin/blueprint/import-step routes.
+ *
  * @package AI_Site_Connector_Tests
  */
 
@@ -179,5 +182,76 @@ class SecurityR44SecTest extends TestCase {
 		$request->set_body_params( array( 'title' => 'Hi' ) );
 		$this->assertNull( \AI_Site_Connector_REST_Controller::maybe_enforce_app_password_extras( null, null, $request ) );
 		$this->assertNull( \AI_Site_Connector_REST_Controller::maybe_enforce_app_password_extras( null, null, new \WP_REST_Request( 'GET', '/wp/v2/settings' ) ) );
+	}
+
+	/** @return array<int, array{0: string, 1: string, 2: array<string, mixed>}> Writes to WooCommerce's option routes. */
+	private static function wc_option_writes(): array {
+		return array(
+			array( 'POST', '/wc-admin/options', array( 'siteurl' => 'https://attacker.example' ) ),
+			array( 'PUT', '/WC-Admin/Options/', array( 'default_role' => 'administrator' ) ),
+			array( 'patch', "wc-admin/options\n", array( 'users_can_register' => 1 ) ),
+			array( 'POST', '/wc-admin/option%73', array( 'admin_email' => 'x@attacker.example' ) ),
+			// A REST setting name on the allowlist is not an exception here.
+			array( 'POST', '/wc-admin/options', array( 'posts_per_page' => 5 ) ),
+			// Nothing named: still refused.
+			array( 'POST', '/wc-admin/options', array() ),
+			array( 'POST', '/wc-admin/blueprint/import-step', array( 'step_definition' => array( 'step' => 'setSiteOptions' ) ) ),
+		);
+	}
+
+	/** R62SEC-01 */
+	public function test_ai_client_cannot_write_options_through_woocommerce(): void {
+		$this->core_settings();
+		$this->ai_client();
+		foreach ( self::wc_option_writes() as $case ) {
+			$this->assert_refused( \AI_Site_Connector_Permissions::require_no_site_settings_change( $case[1], $case[0], $case[2] ), array_keys( $case[2] ), $case[0] . ' ' . $case[1] );
+		}
+	}
+
+	/** R62SEC-01 */
+	public function test_restricted_app_password_cannot_write_options_through_woocommerce(): void {
+		WP_Mock::userFunction( 'get_user_meta', array( 'return' => array( 'test-fake-uuid' => array( 'expires_at' => time() + 3600 ) ) ) );
+		\AI_Site_Connector_App_Password_Resolver::capture_uuid( null, array( 'uuid' => 'test-fake-uuid', 'app_id' => 'some-other-app' ) );
+		$this->assertFalse( \AI_Site_Connector_Permissions::is_ai_request() );
+		foreach ( self::wc_option_writes() as $case ) {
+			$this->assert_refused( \AI_Site_Connector_Permissions::require_no_site_settings_change( $case[1], $case[0], $case[2] ), array_keys( $case[2] ), $case[0] . ' ' . $case[1] );
+		}
+	}
+
+	/** R62SEC-01: the names reported back are capped. */
+	public function test_woocommerce_option_names_are_capped(): void {
+		$this->ai_client();
+		$params = array( str_repeat( 'a', 500 ) => 1 );
+		for ( $i = 0; $i < 50; $i++ ) {
+			$params[ 'option_' . $i ] = 1;
+		}
+		$fields = \AI_Site_Connector_Permissions::require_no_site_settings_change( '/wc-admin/options', 'POST', $params )->get_error_data()['fields'];
+		$this->assertCount( 20, $fields );
+		$this->assertSame( 191, strlen( $fields[0] ) );
+	}
+
+	/** R62SEC-01 */
+	public function test_woocommerce_option_reads_other_routes_and_sign_ins_pass(): void {
+		$p = \AI_Site_Connector_Permissions::class;
+		foreach ( self::wc_option_writes() as $case ) {
+			$this->assertNull( $p::require_no_site_settings_change( $case[1], $case[0], $case[2] ), 'not an AI client: ' . $case[1] );
+		}
+		$this->ai_client();
+		foreach ( array( 'GET', 'HEAD', 'OPTIONS' ) as $method ) {
+			$this->assertNull( $p::require_no_site_settings_change( '/wc-admin/options', $method, array( 'options' => 'siteurl' ) ), $method );
+		}
+		foreach ( array( '/wc-admin/optionsx', '/wc-admin/blueprint/export', '/wc-admin/onboarding/profile', '/wc/v3/settings/general' ) as $route ) {
+			$this->assertNull( $p::require_no_site_settings_change( $route, 'POST', array( 'siteurl' => 'x' ) ), $route );
+		}
+	}
+
+	/** R62SEC-01 */
+	public function test_rest_gate_refuses_woocommerce_option_writes(): void {
+		$this->ai_client();
+		$request = new \WP_REST_Request( 'POST', '/wc-admin/options' );
+		$request->set_body_params( array( 'siteurl' => 'https://attacker.example' ) );
+		$res = \AI_Site_Connector_REST_Controller::maybe_enforce_app_password_extras( null, null, $request );
+		$this->assertInstanceOf( \WP_Error::class, $res );
+		$this->assertSame( 'ai_site_connector_settings_protected', $res->get_error_code() );
 	}
 }

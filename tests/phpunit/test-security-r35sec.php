@@ -10,6 +10,9 @@
  * or site allowlist) are refused the same way, whatever their app_id, as
  * the site guard mu-plugin refuses them.
  *
+ * R62SEC-02: WooCommerce's own plugin install and activate routes
+ * (/wc-admin/plugins and others) are held to the same rule.
+ *
  * @package AI_Site_Connector_Tests
  */
 
@@ -86,6 +89,16 @@ class SecurityR35SecTest extends TestCase {
 			array( 'POST', '/wp/v2/plugins/hello', array( 'status' => 'active' ) ),
 			array( 'PATCH', '/wp/v2/plugins/akismet/akismet', array( 'status' => 'inactive' ) ),
 			array( 'DELETE', '/wp/v2/plugins/hello', array() ),
+			// R62SEC-02: WooCommerce's routes.
+			array( 'POST', '/wc-admin/plugins/install', array( 'plugins' => 'code-snippets' ) ),
+			array( 'put', '/WC-Admin/Plugins/Activate/', array( 'plugins' => 'code-snippets' ) ),
+			array( 'PATCH', "wc-admin/plugins/activate\n", array( 'plugins' => 'code-snippets' ) ),
+			array( 'POST', '/wc-admin/plugin%73/install', array( 'plugins' => 'code-snippets' ) ),
+			array( 'POST', '/wc-admin/onboarding/plugins/install-and-activate', array( 'plugins' => array( 'code-snippets' ) ) ),
+			array( 'POST', '/wc-admin/onboarding/plugins/install-and-activate-async', array( 'plugins' => array( 'code-snippets' ) ) ),
+			array( 'POST', '/wc-admin/marketing/overview/activate-plugin', array( 'plugin' => 'code-snippets' ) ),
+			array( 'POST', '/wc/v3/marketplace/subscriptions/activate', array( 'product_key' => 'TEST_FAKE_KEY' ) ),
+			array( 'POST', '/wc/v3/marketplace/subscriptions/activate-plugin', array( 'product_key' => 'TEST_FAKE_KEY' ) ),
 		);
 	}
 
@@ -210,8 +223,9 @@ class SecurityR35SecTest extends TestCase {
 		foreach ( array( 'GET', 'HEAD', 'OPTIONS' ) as $method ) {
 			$this->assertNull( $p::require_no_connector_plugin_change( '/wp/v2/plugins', $method ), $method );
 			$this->assertNull( $p::require_no_connector_plugin_change( '/wp/v2/plugins/hello', $method ), $method );
+			$this->assertNull( $p::require_no_connector_plugin_change( '/wc-admin/plugins/active', $method ), $method );
 		}
-		foreach ( array( '/wp/v2/pluginsx', '/wp/v2/posts', '/wp/v2/themes', '/ai-site-connector/v1/plugins' ) as $route ) {
+		foreach ( array( '/wc-admin/pluginsx', '/wc-admin/onboarding/profile', '/wc-admin/marketing/overview', '/wc/v3/marketplace/subscriptions/disconnect', '/wc/v3/products', '/wp/v2/pluginsx', '/wp/v2/posts', '/wp/v2/themes', '/ai-site-connector/v1/plugins' ) as $route ) {
 			$this->assertNull( $p::require_no_connector_plugin_change( $route, 'POST' ), $route );
 		}
 	}

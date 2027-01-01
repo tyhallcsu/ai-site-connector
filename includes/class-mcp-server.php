@@ -2481,8 +2481,9 @@ class AI_Site_Connector_MCP_Server {
 	 * Core /wp/v2 body for wp_create_post (API-30). The inputSchema already
 	 * limits status to CREATE_STATUSES; this adds the checks core would
 	 * answer with an opaque error or silently ignore: future needs a future
-	 * date (core publishes a past one at once), and categories/tags only
-	 * apply to post types with that taxonomy.
+	 * date (core publishes a past one at once), categories/tags only apply
+	 * to post types with that taxonomy, and core drops unknown term ids and
+	 * an unusable featured_media without an error (R62API-01).
 	 *
 	 * @param array  $args Validated arguments.
 	 * @param string $pt   Post type slug.
@@ -2502,6 +2503,21 @@ class AI_Site_Connector_MCP_Server {
 		foreach ( array( 'categories' => 'category', 'tags' => 'post_tag' ) as $arg => $taxonomy ) {
 			if ( ! empty( $args[ $arg ] ) && ! is_object_in_taxonomy( 'media' === $pt ? 'attachment' : $pt, $taxonomy ) ) {
 				$errors[] = sprintf( '%s cannot be set on post_type %s (it has no %s taxonomy)', $arg, $pt, $taxonomy );
+			} elseif ( ! empty( $args[ $arg ] ) && is_array( $args[ $arg ] ) ) {
+				$unknown = self::unknown_terms( $args[ $arg ], $taxonomy );
+				if ( $unknown ) {
+					$errors[] = sprintf( '%s: no %s term with ID %s (see wp_list_terms)', $arg, $taxonomy, implode( ', ', $unknown ) );
+				}
+			}
+		}
+		$media = isset( $args['featured_media'] ) ? absint( $args['featured_media'] ) : 0;
+		if ( $media > 0 ) {
+			$check = AI_Site_Connector_Content_Update::check_featured_image( (string) $pt, $media, 'featured_media' );
+			if ( is_wp_error( $check ) ) {
+				$errors[] = rtrim( $check->get_error_message(), '.' );
+			} elseif ( '' === wp_get_attachment_image( $media, 'thumbnail' ) ) {
+				// set_post_thumbnail() stores nothing for such an image.
+				$errors[] = 'featured_media has no image file WordPress can display';
 			}
 		}
 		if ( $errors ) {
@@ -2526,9 +2542,27 @@ class AI_Site_Connector_MCP_Server {
 			}
 		}
 		if ( isset( $args['featured_media'] ) ) {
-			$body['featured_media'] = absint( $args['featured_media'] );
+			$body['featured_media'] = $media;
 		}
 		return $body;
+	}
+
+	/**
+	 * The ids in $ids that are not terms of $taxonomy (R62API-01).
+	 *
+	 * @param array  $ids      Term ids.
+	 * @param string $taxonomy Taxonomy slug.
+	 * @return int[]
+	 */
+	private static function unknown_terms( array $ids, $taxonomy ) {
+		$unknown = array();
+		foreach ( array_unique( array_map( 'intval', $ids ) ) as $id ) {
+			$term = get_term( $id, $taxonomy );
+			if ( ! $term || is_wp_error( $term ) ) {
+				$unknown[] = $id;
+			}
+		}
+		return $unknown;
 	}
 
 	/**
@@ -3137,14 +3171,18 @@ class AI_Site_Connector_MCP_Server {
 	 * also send a bare date, no seconds, +0200 or ISO 8601's other forms.
 	 * Rewrite a complete date (year, month and day, then an optional time
 	 * and timezone) to core's format, a bare date to midnight. Anything else
-	 * goes to core as is (core rejects it with a 400 the agent sees).
+	 * goes to core as is (core rejects it with a 400 the agent sees), except
+	 * a day that is not in the calendar: PHP and core would move 2030-02-31
+	 * to 3 March, so it is refused here (R62QA-02).
 	 *
 	 * @param string $value Date argument.
 	 * @return string
+	 * @throws AI_Site_Connector_MCP_Tool_Error On a day that does not exist.
 	 */
 	private static function rest_date( $value ) {
 		$value = trim( $value );
-		if ( 1 === preg_match( '/^\d{4}-\d{2}-\d{2}[Tt ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}(?::\d{2})?)?$/', $value ) ) {
+		if ( 1 === preg_match( '/^(\d{4}-\d{2}-\d{2})[Tt ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}(?::\d{2})?)?$/', $value, $m ) ) {
+			self::require_real_day( $m[1] );
 			return $value;
 		}
 		// Calendar (2030-01-31, 2030/1/31, 20300131), week (2030-W05-4) or ordinal (2030-031) date.
@@ -3153,6 +3191,7 @@ class AI_Site_Connector_MCP_Server {
 		if ( 1 !== preg_match( '/^' . $date . '(?:(?:[Tt]|\s+)' . $time . '(?:\s*(?<zone>[A-Za-z+-]\S*))?)?$/', $value, $m ) ) {
 			return $value;
 		}
+		self::require_real_day( $m['date'] );
 		$part = static function ( $key ) use ( $m ) {
 			return str_pad( isset( $m[ $key ] ) ? $m[ $key ] : '', 2, '0', STR_PAD_LEFT );
 		};
@@ -3176,6 +3215,30 @@ class AI_Site_Connector_MCP_Server {
 			return 0 === $when->getOffset() % 60 ? $when->format( 'Y-m-d\TH:i:sP' ) : $value;
 		} catch ( Exception $e ) {
 			return $value;
+		}
+	}
+
+	/**
+	 * Refuse a day that is not in the calendar (R62QA-02): month 2 day 31,
+	 * day 366 of a common year, week 53 of a year with 52 weeks.
+	 *
+	 * @param string $date Calendar, week or ordinal date rest_date() matched.
+	 * @return void
+	 * @throws AI_Site_Connector_MCP_Tool_Error When the day does not exist.
+	 */
+	private static function require_real_day( $date ) {
+		if ( preg_match( '/^(\d{4})-?W(\d{2})-?(\d)$/', $date, $m ) ) {
+			$day  = ( new DateTimeImmutable( '2000-01-01', new DateTimeZone( 'UTC' ) ) )->setISODate( (int) $m[1], (int) $m[2], (int) $m[3] );
+			$real = $day->format( 'o-W' ) === $m[1] . '-' . $m[2];
+		} elseif ( preg_match( '/^(\d{4})-(\d{3})$/', $date, $m ) ) {
+			$real = (int) $m[2] >= 1 && (int) $m[2] <= ( checkdate( 2, 29, (int) $m[1] ) ? 366 : 365 );
+		} else {
+			$real = preg_match( '/^(\d{4})([-\/]?)(\d{1,2})\2(\d{1,2})$/', $date, $m ) && checkdate( (int) $m[3], (int) $m[4], (int) $m[1] );
+		}
+		if ( ! $real ) {
+			// JSON-encoded into the MCP result, never echoed as HTML.
+			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+			throw self::invalid_arguments( array( sprintf( '%s is not a day in the calendar', $date ) ) );
 		}
 	}
 

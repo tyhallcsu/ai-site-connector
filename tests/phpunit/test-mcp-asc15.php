@@ -299,8 +299,100 @@ class MCPAsc15Test extends TestCase {
 		) {
 			$this->assertSame( array( 'date_gmt' => $gmt ), \AI_Site_Connector_MCP_Server::update_post_body( array( 'date' => $date ), 5 ), $date );
 		}
-		foreach ( array( '2030-000', '2030-367' ) as $date ) {
-			$this->assertSame( array( 'date' => $date ), \AI_Site_Connector_MCP_Server::update_post_body( array( 'date' => $date ), 5 ), $date );
+	}
+
+	// --- R62QA-02: days that are not in the calendar -----------------------
+
+	/**
+	 * Dates PHP and core move to another day instead of refusing them.
+	 *
+	 * @return array[]
+	 */
+	public static function impossible_days(): array {
+		$dates = array(
+			'2030-02-31',
+			'2030-02-29',
+			'2030-04-31',
+			'2030-13-01',
+			'2030-00-10',
+			'2030-01-00',
+			'2030/2/31',
+			'20300231',
+			'2030-02-31T09:00:00',
+			'2030-02-31 09:00:00',
+			'2030-02-31T09:00',
+			'2030-02-31T09:00:00Z',
+			'2030-02-31T09:00:00+02:00',
+			'2030-02-31T09:00:00+0200',
+			'2030-02-31T09:00 EDT',
+			'20300231T090000Z',
+			'2030-000',
+			'2030-366',
+			'2030-367',
+			'2030-W53-1',
+			'2030-W00-1',
+			'2030-W05-0',
+		);
+		return array_combine(
+			$dates,
+			array_map(
+				static function ( $date ) {
+					return array( $date );
+				},
+				$dates
+			)
+		);
+	}
+
+	/**
+	 * @dataProvider impossible_days
+	 * @param string $date Date argument.
+	 */
+	public function test_impossible_days_are_refused_by_every_tool( string $date ): void {
+		WP_Mock::userFunction( 'wp_timezone' )->andReturn( new \DateTimeZone( 'America/Denver' ) );
+		$server = \AI_Site_Connector_MCP_Server::class;
+		$calls  = array(
+			'update'        => static function () use ( $server, $date ) {
+				$server::update_post_body( array( 'date' => $date ), 5 );
+			},
+			'update future' => static function () use ( $server, $date ) {
+				$server::update_post_body( array( 'status' => 'future', 'date' => $date ), 5 );
+			},
+			'create draft'  => static function () use ( $server, $date ) {
+				$server::create_post_body( array( 'title' => 'T', 'date' => $date ), 'post' );
+			},
+			'create future' => static function () use ( $server, $date ) {
+				$server::create_post_body( array( 'title' => 'T', 'status' => 'future', 'date' => $date ), 'post' );
+			},
+			'list after'    => static function () use ( $server, $date ) {
+				$server::list_query( array( 'after' => $date ) );
+			},
+			'list before'   => static function () use ( $server, $date ) {
+				$server::list_query( array( 'before' => $date ) );
+			},
+		);
+		foreach ( $calls as $label => $call ) {
+			try {
+				$call();
+				$this->fail( $label . ' accepted ' . $date );
+			} catch ( \AI_Site_Connector_MCP_Tool_Error $e ) {
+				$this->assertSame( 'asc_invalid_arguments', $e->payload['code'], $label );
+				$this->assertStringContainsString( 'is not a day in the calendar', $e->payload['message'], $label );
+			}
+		}
+	}
+
+	public function test_leap_days_and_week_53_are_still_dates(): void {
+		WP_Mock::userFunction( 'wp_timezone' )->andReturn( new \DateTimeZone( 'America/Denver' ) );
+		foreach (
+			array(
+				'2032-02-29'           => '2032-02-29T07:00:00',
+				'2032-02-29T09:00:00Z' => '2032-02-29T09:00:00',
+				'2032-W53-7T09:00Z'    => '2033-01-02T09:00:00',
+				'2030-W01-1T09:00Z'    => '2029-12-31T09:00:00',
+			) as $date => $gmt
+		) {
+			$this->assertSame( array( 'date_gmt' => $gmt ), \AI_Site_Connector_MCP_Server::update_post_body( array( 'date' => $date ), 5 ), $date );
 		}
 	}
 

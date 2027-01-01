@@ -188,6 +188,9 @@ if ( ! class_exists( 'AI_Site_Connector_Plugin' ) ) {
 		public static function app_passwords_available() { return true; }
 		public static function require_https() { return true; }
 		public static function rest_api_restrictions() { return array(); }
+		/** @var true|WP_Error|null What restore_activation() returns. */
+		public static $restore_result = null;
+		public static function restore_activation( $state, $silent ) { return self::$restore_result; }
 	}
 }
 if ( ! class_exists( 'AI_Site_Connector_Audit_Log' ) ) {

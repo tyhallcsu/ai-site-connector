@@ -290,3 +290,98 @@ asc_it(
 		asc_assert( false !== strpos( $url, 'tab=audit' ) && false !== strpos( $url, 'filter_action=update_failed' ), 'audit link filters to update_failed' );
 	}
 );
+
+/**
+ * Run the private auto_rollback() up to its redirect.
+ *
+ * @return array{location:string, rows:string[]} Redirect target and the
+ *         update_* audit actions it recorded.
+ */
+function asc_it_auto_rollback( $from_version, $to_version, array $activation ) {
+	global $wpdb;
+	$table    = AI_Site_Connector_Audit_Log::table_name();
+	$location = '';
+	$stop     = static function ( $url ) use ( &$location ) {
+		$location = (string) $url;
+		throw new RuntimeException( 'asc_r60qa01_redirect' );
+	};
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	$last = (int) $wpdb->get_var( "SELECT MAX(id) FROM {$table}" );
+	$run  = new ReflectionMethod( 'AI_Site_Connector_Updater', 'auto_rollback' );
+	if ( PHP_VERSION_ID < 80100 ) {
+		$run->setAccessible( true );
+	}
+	add_filter( 'wp_redirect', $stop, PHP_INT_MIN );
+	try {
+		$run->invoke( null, $from_version, $to_version, 'asc_it_reason', $activation );
+	} catch ( RuntimeException $e ) {
+		if ( 'asc_r60qa01_redirect' !== $e->getMessage() ) {
+			throw $e;
+		}
+	} finally {
+		remove_filter( 'wp_redirect', $stop, PHP_INT_MIN );
+	}
+	return array(
+		'location' => $location,
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		'rows'     => $wpdb->get_col( $wpdb->prepare( "SELECT action FROM {$table} WHERE id > %d AND action LIKE %s ORDER BY id ASC", $last, 'update\_%' ) ),
+	);
+}
+
+asc_it(
+	'updater: an automatic rollback is reported as restored only when the plugin is active (R60QA-01)',
+	function () {
+		$version  = AI_SITE_CONNECTOR_VERSION;
+		$base     = AI_Site_Connector_Backup_Manager::backup_base_dir();
+		$plugin   = asc_it_plugin_dir();
+		$current  = $base . '/' . $version;
+		$had_curr = file_exists( $current );
+		$before   = AI_Site_Connector_Backup_Manager::file_hashes( $plugin );
+		$target   = $base . '/0.0.13';
+		$state    = AI_Site_Connector_Plugin::activation_state();
+		$print    = static function () {
+			echo 'asc_it activation output';
+		};
+		$hook     = 'activate_' . AI_SITE_CONNECTOR_BASENAME;
+		try {
+			if ( true !== AI_Site_Connector_Backup_Manager::validate_backup( $current, $version ) ) {
+				asc_assert_same( true, AI_Site_Connector_Backup_Manager::create_backup( $plugin, $version ), 'backup of the running version' );
+			}
+			// activate_plugin() refuses a plugin that needs a newer PHP.
+			asc_it_copy_plugin_as( $target, '0.0.13' );
+			$main = $target . '/ai-site-connector.php';
+			file_put_contents( $main, preg_replace( '/^(\s*\*\s*Requires PHP:\s*)\S+/m', '${1}99.0', (string) file_get_contents( $main ), 1 ) );
+
+			$run = asc_it_auto_rollback( '0.0.13', $version, $state );
+			asc_assert( ! is_plugin_active( AI_SITE_CONNECTOR_BASENAME ), 'fixture was reactivated' );
+			asc_assert( ! in_array( 'update_auto_rollback', $run['rows'], true ), 'inactive plugin logged as restored' );
+			asc_assert_same( 'update_rollback_failed', end( $run['rows'] ), 'last audit row' );
+			asc_assert( false !== strpos( $run['location'], 'plugins.php?plugin_status=inactive' ), 'lands on ' . $run['location'] );
+
+			// The plugin is inactive now, as after a failed re-activation. The
+			// good version comes back active although activation prints text.
+			wp_cache_delete( 'plugins', 'plugins' );
+			add_action( $hook, $print );
+			$run = asc_it_auto_rollback( $version, '0.0.13', $state );
+			asc_assert( is_plugin_active( AI_SITE_CONNECTOR_BASENAME ), 'plugin inactive after the rollback' );
+			asc_assert_same( 'update_auto_rollback', end( $run['rows'] ), 'last audit row of the working rollback' );
+			asc_assert( false !== strpos( $run['location'], 'asc_update_check=1' ), 'lands on ' . $run['location'] );
+		} finally {
+			remove_action( $hook, $print );
+			// Put the original files and activation back.
+			if ( AI_Site_Connector_Backup_Manager::file_hashes( $plugin ) !== $before && true === AI_Site_Connector_Backup_Manager::validate_backup( $current, $version ) ) {
+				AI_Site_Connector_Backup_Manager::rollback_to( $version, null, array( 'save_current' => false ) );
+			}
+			wp_cache_delete( 'plugins', 'plugins' );
+			if ( ! is_plugin_active( AI_SITE_CONNECTOR_BASENAME ) ) {
+				AI_Site_Connector_Plugin::restore_activation( $state, true );
+			}
+			AI_Site_Connector_Admin_Page::consume_flash_public();
+			asc_it_rmtree( $target );
+			if ( ! $had_curr ) {
+				asc_it_rmtree( $current );
+			}
+		}
+		asc_assert_same( $before, AI_Site_Connector_Backup_Manager::file_hashes( $plugin ), 'restored files differ from the original' );
+	}
+);

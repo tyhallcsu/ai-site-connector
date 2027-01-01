@@ -214,6 +214,35 @@ class RateLimiterTest extends TestCase {
 		$this->assertSame( 'expensive', $second->get_error_data()['bucket'] );
 	}
 
+	/**
+	 * R60SEC-01: core serves a route with a trailing line break as the
+	 * route itself, so it must use the same expensive bucket.
+	 */
+	public function test_trailing_line_break_uses_the_expensive_bucket_r60sec01(): void {
+		$this->limits( 0, 1 );
+		$route = '/' . AI_SITE_CONNECTOR_REST_NAMESPACE . '/media/duplicates';
+		$this->assertNull( $this->call( $route ) );
+		foreach ( array( "\n", "\n/", "/\n" ) as $suffix ) {
+			$res = $this->call( $route . $suffix );
+			$this->assertInstanceOf( \WP_Error::class, $res, 'suffix ' . json_encode( $suffix ) );
+			$this->assertSame( 'expensive', $res->get_error_data()['bucket'] );
+		}
+	}
+
+	/** R60SEC-01: /health stays exempt in that form too. */
+	public function test_health_with_trailing_line_break_is_not_counted_r60sec01(): void {
+		$this->limits( 1, 0 );
+		$this->assertNull( $this->call( '/' . AI_SITE_CONNECTOR_REST_NAMESPACE . "/health\n" ) );
+		$this->assertSame( array(), $this->db->rows );
+	}
+
+	public static function route_suffixes(): array {
+		return array(
+			'plain route'         => array( '' ),
+			'trailing line break' => array( "\n" ), // R60SEC-01.
+		);
+	}
+
 	public function test_existing_short_circuit_is_left_alone(): void {
 		$this->limits( 0, 0 );
 		$err = new \WP_Error( 'x', 'y' );
@@ -308,13 +337,17 @@ class RateLimiterTest extends TestCase {
 		$this->assertSame( 'requests', $res->get_error_data()['bucket'] );
 	}
 
-	/** R5SEC-03: a core /batch/v1 call costs one request per sub-request. */
-	public function test_ai_credential_batch_counts_each_sub_request(): void {
+	/**
+	 * R5SEC-03: a core /batch/v1 call costs one request per sub-request.
+	 *
+	 * @dataProvider route_suffixes
+	 */
+	public function test_ai_credential_batch_counts_each_sub_request( $suffix ): void {
 		$this->limits( 4, 0 );
 		$this->app_password( \AI_Site_Connector_Permissions::PLUGIN_APP_ID );
-		$batch = function ( $n ) {
+		$batch = function ( $n ) use ( $suffix ) {
 			\AI_Site_Connector_Rate_Limiter::reset_request_state();
-			$req = new RateLimiterBatchRequest( 'POST', '/batch/v1' );
+			$req = new RateLimiterBatchRequest( 'POST', '/batch/v1' . $suffix );
 			$req->params['requests'] = array_fill( 0, $n, array( 'path' => '/wp/v2/posts' ) );
 			return \AI_Site_Connector_Rate_Limiter::enforce( null, null, $req );
 		};
@@ -324,14 +357,18 @@ class RateLimiterTest extends TestCase {
 		$this->assertSame( 429, $res->get_error_data()['status'] );
 	}
 
-	/** R5API-09: an MCP JSON-RPC batch costs one request per message. */
-	public function test_mcp_batch_counts_each_message(): void {
+	/**
+	 * R5API-09: an MCP JSON-RPC batch costs one request per message.
+	 *
+	 * @dataProvider route_suffixes
+	 */
+	public function test_mcp_batch_counts_each_message( $suffix ): void {
 		require_once dirname( __DIR__, 2 ) . '/includes/class-mcp-server.php';
 		$this->limits( 4, 0 );
 		$ns   = '/' . AI_SITE_CONNECTOR_REST_NAMESPACE;
-		$send = function ( $n ) use ( $ns ) {
+		$send = function ( $n ) use ( $ns, $suffix ) {
 			\AI_Site_Connector_Rate_Limiter::reset_request_state();
-			$req = new \WP_REST_Request( 'POST', $ns . '/mcp' );
+			$req = new \WP_REST_Request( 'POST', $ns . '/mcp' . $suffix );
 			$req->set_body( (string) json_encode( array_fill( 0, $n, array( 'jsonrpc' => '2.0', 'id' => 1, 'method' => 'ping' ) ) ) );
 			return \AI_Site_Connector_Rate_Limiter::enforce( null, null, $req );
 		};

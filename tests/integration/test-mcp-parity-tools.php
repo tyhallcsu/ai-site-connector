@@ -204,6 +204,13 @@ asc_it(
 			$pages = asc_it_rest( 'GET', '/taxonomies', array( 'post_type' => 'page' ) )->get_data();
 			asc_assert( ! in_array( 'category', wp_list_pluck( $pages['items'], 'name' ), true ), 'post_type filter ignored' );
 			asc_assert_same( 400, asc_it_rest( 'GET', '/taxonomies', array( 'post_type' => 'no_such_type' ) )->get_status(), 'unknown post_type' );
+			// R60API-03: a malformed filter is refused, not dropped or repaired.
+			foreach ( array( '!!!', '/', 'po!st', 'post,page' ) as $bad ) {
+				asc_assert_same( 400, asc_it_rest( 'GET', '/taxonomies', array( 'post_type' => $bad ) )->get_status(), "REST malformed post_type {$bad}" );
+				$refused = asc_it_mcp_call( 'wp_list_taxonomies', array( 'post_type' => $bad ) );
+				asc_assert( $refused['is_error'] && 400 === $refused['data']['status'], "MCP malformed post_type {$bad} accepted" );
+			}
+			asc_assert_same( $taxes['data'], asc_it_rest( 'GET', '/taxonomies', array( 'post_type' => 'POST' ) )->get_data(), 'post_type case is ignored' );
 
 			$by_slug = asc_it_mcp_call( 'wp_list_terms', array( 'taxonomy' => 'category', 'slug' => 'asc-it-category' ) );
 			asc_assert( ! $by_slug['is_error'], 'wp_list_terms failed: ' . wp_json_encode( $by_slug['data'] ) );

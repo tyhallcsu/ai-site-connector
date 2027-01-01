@@ -17,7 +17,11 @@ class TaxonomiesTest extends TestCase {
 		require_once dirname( __DIR__, 2 ) . '/includes/class-params.php';
 		require_once dirname( __DIR__, 2 ) . '/includes/class-taxonomies.php';
 		WP_Mock::userFunction( 'wp_parse_args', array( 'return' => static function ( $args, $defaults ) { return array_merge( $defaults, $args ); } ) );
-		WP_Mock::userFunction( 'sanitize_key', array( 'return_arg' => 0 ) );
+		WP_Mock::userFunction( 'sanitize_key' )->andReturnUsing(
+			static function ( $key ) {
+				return preg_replace( '/[^a-z0-9_\-]/', '', strtolower( $key ) );
+			}
+		);
 		WP_Mock::userFunction(
 			'get_taxonomies',
 			array(
@@ -48,6 +52,9 @@ class TaxonomiesTest extends TestCase {
 			'public'  => $is_public,
 			'show_ui' => $show_ui,
 			'hierarchical' => $hierarchical,
+			'label'        => '',
+			'object_type'  => $hierarchical ? array( 'post' ) : array( 'page' ),
+			'show_in_rest' => false,
 			'cap'     => (object) array( 'assign_terms' => $cap, 'manage_terms' => $cap ),
 		);
 	}
@@ -147,6 +154,64 @@ class TaxonomiesTest extends TestCase {
 		}
 		$this->assertSame( 1, $queries[1]['number'] );
 		$this->assertSame( 2, $queries[1]['offset'] );
+	}
+
+	/**
+	 * R60API-03: a post_type that sanitize_key() empties or alters is
+	 * refused, not dropped (every taxonomy) or repaired (another type).
+	 *
+	 * @dataProvider invalid_post_types
+	 */
+	public function test_malformed_post_type_is_refused_r60api03( $post_type ): void {
+		$this->mock_taxonomy_listing();
+		$res = \AI_Site_Connector_Taxonomies::list_taxonomies( array( 'post_type' => $post_type ) );
+		$this->assertInstanceOf( \WP_Error::class, $res );
+		$this->assertSame( 'asc_invalid_param', $res->get_error_code() );
+		$this->assertSame( array( 'status' => 400, 'param' => 'post_type' ), $res->get_error_data() );
+	}
+
+	public static function invalid_post_types(): array {
+		return array(
+			'punctuation'    => array( '!!!' ),
+			'slash'          => array( '/' ),
+			'blank'          => array( '  ' ),
+			'repairable'     => array( 'po!st' ),
+			'two values'     => array( 'post,page' ),
+			'trailing comma' => array( 'post,' ),
+			'unknown'        => array( 'no_such_type' ),
+		);
+	}
+
+	/**
+	 * @dataProvider valid_post_types
+	 */
+	public function test_valid_or_empty_post_type_lists_taxonomies_r60api03( $args, $post_type, $names ): void {
+		$this->mock_taxonomy_listing();
+		$res = \AI_Site_Connector_Taxonomies::list_taxonomies( $args );
+		$this->assertIsArray( $res );
+		$this->assertSame( $post_type, $res['post_type'] );
+		$this->assertSame( $names, array_column( $res['items'], 'name' ) );
+	}
+
+	public static function valid_post_types(): array {
+		$all = array( 'asc_admin_only', 'asc_assignable', 'category' );
+		return array(
+			'omitted'    => array( array(), '', $all ),
+			'null'       => array( array( 'post_type' => null ), '', $all ),
+			'empty'      => array( array( 'post_type' => '' ), '', $all ),
+			'post'       => array( array( 'post_type' => 'post' ), 'post', array( 'category' ) ),
+			'upper case' => array( array( 'post_type' => 'POST' ), 'post', array( 'category' ) ),
+		);
+	}
+
+	/** Mocks list_taxonomies() needs; 'post' and 'page' are the only post types. */
+	private function mock_taxonomy_listing(): void {
+		WP_Mock::userFunction( 'post_type_exists' )->andReturnUsing(
+			static function ( $type ) {
+				return in_array( $type, array( 'post', 'page' ), true );
+			}
+		);
+		WP_Mock::userFunction( 'wp_count_terms', array( 'return' => '0' ) );
 	}
 
 	public static function parent_filters(): array {

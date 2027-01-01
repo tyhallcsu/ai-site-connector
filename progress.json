@@ -1,7 +1,7 @@
 {
-  "headline": "AI Site Connector: round 60 done (13 findings fixed), no release cut; no lanes running",
-  "updated": "2026-12-31 20:48 MST",
-  "state": "Round 60 done: audit of main 8eee764 by 4 read-only lanes (asc60-audit-sec/api/ux/qa) found 13 findings (0 P1, 3 P2, 10 P3), all fixed. Merged, main CI green: #673 asc60-ux1 f1fff9b (R60API-06, R60UX-01); #674 asc60-ux2 4cd0a31 (R60UX-02, R60UX-03); #675 asc60-api1 7f2487f (R60API-01, R60API-05); #676 asc60-api3 8656b28 (R60API-03, R60SEC-01); #677 asc60-qa1 dad5fff (R60QA-01, R60QA-02, R60QA-03); #678 asc60-api2 9fffea5 (R60API-02, R60API-04). No release cut this round; the latest release is v0.72.0 (#672, 8eee764). No lanes running. Round 59 done: audit of main 2461ca2 by 4 read-only lanes (asc59-audit-sec/api/ux/qa) found 10 findings (0 P1, 2 P2, 8 P3), all fixed. Merged, main CI green: #665 asc59-api2 cf7361d (R59API-02, R59API-03); #666 asc59-ux1 aaeca9c (R59UX-01, R59UX-02); #668 asc59-qa1 9ad1354 (R59QA-02); #667 asc59-ux2 82a9523 (R59UX-03); #670 asc59-qa2 7178715 (R59QA-01, R59QA-03); #669 asc59-api1 2e4c767 (R59API-01, R59API-04). No release was cut in round 59; v0.72.0 (#672, 8eee764) was released afterwards. #662 (8ad0115) fixed dependency drift and issue #649 is closed. Round 58 done: audit of main 9715c12 by 4 read-only lanes (asc58-audit-sec/api/ux/qa) found 14 findings (0 P1, 6 P2, 8 P3), all fixed. Merged, main CI green: #654 asc58-sec1 d58b66b (R58SEC-01); #656 asc58-api1 2c4be8d (R58API-03); #657 asc58-api2 b753a60 (R58API-01, R58API-02, R58QA-01, R58UX-01, R58API-06, R58UX-02, R58UX-03, R58UX-04); #655 asc58-sec2 56ee256 (R58SEC-02); #658 asc58-api3 818e905 (R58API-04); #659 asc58-api4 ce99924 (R58API-05, R58QA-02). R15-03 (review-gate pipeline bug, external tool) and DX-01 stay proposed. The release ZIP budget was raised to 768 KiB. Q3, Q4, Q6, Q9 DECIDED by Tyler 2026-12-16.",
+  "headline": "AI Site Connector: round 61 done (9 findings fixed), no release cut; no lanes running",
+  "updated": "2027-01-01 04:46 MST",
+  "state": "Round 61 done: audit of main 778471c by 4 read-only lanes (asc61-audit-sec/api/ux/qa) found 9 findings (0 P1, 5 P2, 4 P3), all fixed. Merged, main CI green: #681 asc61-ux2 f1d75e4 (R61UX-04); #682 asc61-sec1 f3df63c (R61SEC-01); #683 asc61-api2 70ef408 (R61API-02); #684 asc61-ux1 ebfcac5 (R61UX-03); #686 asc61-qa1 904a9f0 (R61QA-01, R61UX-01, R61QA-02, R61UX-02); #685 asc61-api1 ab79226 (R61API-01). No release cut this round; the latest release is v0.73.0 (#680, 778471c). No lanes running. Round 60 done: audit of main 8eee764 by 4 read-only lanes (asc60-audit-sec/api/ux/qa) found 13 findings (0 P1, 3 P2, 10 P3), all fixed. Merged, main CI green: #673 asc60-ux1 f1fff9b (R60API-06, R60UX-01); #674 asc60-ux2 4cd0a31 (R60UX-02, R60UX-03); #675 asc60-api1 7f2487f (R60API-01, R60API-05); #676 asc60-api3 8656b28 (R60API-03, R60SEC-01); #677 asc60-qa1 dad5fff (R60QA-01, R60QA-02, R60QA-03); #678 asc60-api2 9fffea5 (R60API-02, R60API-04). No release was cut in round 60; v0.73.0 (#680, 778471c) was released afterwards. Round 59 done: audit of main 2461ca2 by 4 read-only lanes (asc59-audit-sec/api/ux/qa) found 10 findings (0 P1, 2 P2, 8 P3), all fixed. Merged, main CI green: #665 asc59-api2 cf7361d (R59API-02, R59API-03); #666 asc59-ux1 aaeca9c (R59UX-01, R59UX-02); #668 asc59-qa1 9ad1354 (R59QA-02); #667 asc59-ux2 82a9523 (R59UX-03); #670 asc59-qa2 7178715 (R59QA-01, R59QA-03); #669 asc59-api1 2e4c767 (R59API-01, R59API-04). No release was cut in round 59; v0.72.0 (#672, 8eee764) was released afterwards. #662 (8ad0115) fixed dependency drift and issue #649 is closed. Round 58 done: audit of main 9715c12 by 4 read-only lanes (asc58-audit-sec/api/ux/qa) found 14 findings (0 P1, 6 P2, 8 P3), all fixed. Merged, main CI green: #654 asc58-sec1 d58b66b (R58SEC-01); #656 asc58-api1 2c4be8d (R58API-03); #657 asc58-api2 b753a60 (R58API-01, R58API-02, R58QA-01, R58UX-01, R58API-06, R58UX-02, R58UX-03, R58UX-04); #655 asc58-sec2 56ee256 (R58SEC-02); #658 asc58-api3 818e905 (R58API-04); #659 asc58-api4 ce99924 (R58API-05, R58QA-02). R15-03 (review-gate pipeline bug, external tool) and DX-01 stay proposed. The release ZIP budget was raised to 768 KiB. Q3, Q4, Q6, Q9 DECIDED by Tyler 2026-12-16.",
   "lanes": [
     {
       "id": "asc2-mcptools",
@@ -2109,6 +2109,48 @@
       "account": "Claude worker (cli-subagents picker)",
       "status": "done",
       "result": "PR #678 merged (9fffea5)"
+    },
+    {
+      "id": "asc61-ux2",
+      "what": "Round 61: R61UX-04.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #681 merged (f1d75e4)"
+    },
+    {
+      "id": "asc61-sec1",
+      "what": "Round 61: R61SEC-01.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #682 merged (f3df63c)"
+    },
+    {
+      "id": "asc61-api2",
+      "what": "Round 61: R61API-02.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #683 merged (70ef408)"
+    },
+    {
+      "id": "asc61-ux1",
+      "what": "Round 61: R61UX-03.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #684 merged (ebfcac5)"
+    },
+    {
+      "id": "asc61-qa1",
+      "what": "Round 61: R61QA-01, R61UX-01, R61QA-02, R61UX-02.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #686 merged (904a9f0)"
+    },
+    {
+      "id": "asc61-api1",
+      "what": "Round 61: R61API-01.",
+      "account": "Claude worker (cli-subagents picker)",
+      "status": "done",
+      "result": "PR #685 merged (ab79226)"
     }
   ],
   "questions": [
@@ -11602,6 +11644,238 @@
       "lane": "asc60-qa1",
       "pr": 677,
       "sha": "dad5fff"
+    },
+    {
+      "id": "R61SEC-01",
+      "title": "AI Site Operator can read reviewer emails via WooCommerce /wc/v3/products/reviews",
+      "category": "security",
+      "severity": "P2",
+      "effort": "S",
+      "value": 4,
+      "evidence": "includes/class-permissions.php:125-126 hooks comment PII protection only to core's rest_prepare_comment and rest_comment_query; :139-140 covers only WooCommerce customers; require_no_comment_pii_query() (:2529-2532) matches only /wp/v2/comments. Nothing in includes/ or mu-plugin/ references the product reviews route or its filters. WooCommerce trunk source (fetched during this audit): the wc/v3 products/reviews controller returns reviewer_email and reviewer_avatar_urls (email hash) in view context, passes reviewer_email and search to the comment query, and applies woocommerce_rest_prepare_product_review and woocommerce_rest_product_review_query, neither of which is hooked. wc_rest_check_product_reviews_permissions('read') needs only moderate_comments, which includes/class-roles.php:48 grants the AI Site Operator role by default. Reachable by an AI credential with no route scopes or scopes covering /wc; MCP presets do not reach it. Incomplete coverage of R27SEC-01, R29SEC-01 and R57SEC-01; docs/SECURITY_MODEL.md:92 accepts unfiltered orders and /wc-analytics but does not name reviews. Not run on a live WooCommerce site; v1/v2 review routes not verified.",
+      "why": "On a WooCommerce store, a default low-privilege AI credential can list reviewers' email addresses and test whether a given email left a review, which the plugin blocks for the same comment rows on core's routes.",
+      "fix": "For AI clients, strip reviewer_email and reviewer_avatar_urls on woocommerce_rest_prepare_product_review, refuse the reviewer_email filter, and apply restrict_core_comment_search on woocommerce_rest_product_review_query; check whether v1/v2 review routes need the same, and update the security doc.",
+      "files": [
+        "includes/class-permissions.php",
+        "tests/phpunit/test-core-comments-pii-r27sec01.php",
+        "docs/SECURITY_MODEL.md"
+      ],
+      "status": "merged",
+      "round": 61,
+      "rank": "",
+      "score": 39,
+      "star": true,
+      "star_round": 61,
+      "lane": "asc61-sec1",
+      "pr": 682,
+      "sha": "f3df63c"
+    },
+    {
+      "id": "R61API-01",
+      "title": "wp_update_post reads date \"2030\" as today 20:30, so a scheduled post can go live tonight",
+      "category": "api",
+      "severity": "P2",
+      "effort": "S",
+      "value": 4,
+      "evidence": "includes/class-mcp-server.php:3098-3109 is_future_date() and :3117-3125 gmt_date() pass the date argument to new DateTimeImmutable(rest_date($value), $tz). rest_date() (:3135-3141) only expands YYYY-MM-DD and returns anything else unchanged. PHP reads a bare 4-digit string such as \"2030\" as the time 20:30 today, and also accepts \"tomorrow\" or \"2030-01\". update_post_body() (:2553-2575) then sends the result to core as date_gmt, already normalised, so core's own date validation never sees the bad input. The comment there says an unparseable date goes to core for a 400, but only strings PHP cannot parse at all do. With status=future and date=\"2030\", the guard passes whenever 20:30 site time is more than 2 minutes ahead. The input schema declares date as a plain string, while the tool description asks for ISO 8601. By contrast, create_post_body() (:2517-2519) sends the raw date to core, and wp_update_content uses the strict parse_gmt() (includes/class-content-update.php:752-766). Gap left by R15API-01, which added the future-date guard.",
+      "why": "A post meant for 2030 is scheduled for this evening, or an existing post gets today's date, written at once by a tool with no dry run, snapshot or rollback.",
+      "fix": "In is_future_date() and gmt_date(), accept only YYYY-MM-DD or a full date-time that rest_parse_date() accepts, and treat everything else as unparseable so the guard or core refuses it; add unit cases for \"2030\", \"2030-01\" and \"tomorrow\".",
+      "files": [
+        "includes/class-mcp-server.php",
+        "tests/phpunit/test-mcp-asc15.php"
+      ],
+      "status": "merged",
+      "round": 61,
+      "rank": "",
+      "score": 39,
+      "star": true,
+      "star_round": 61,
+      "lane": "asc61-api1",
+      "pr": 685,
+      "sha": "ab79226"
+    },
+    {
+      "id": "R61API-02",
+      "title": "since, modified_after/before and --expires read a bare year as a time today",
+      "category": "api",
+      "severity": "P2",
+      "effort": "S",
+      "value": 3,
+      "evidence": "These inputs go straight to strtotime() and are refused only when it returns false: includes/class-export.php:370 (since, used by REST /export/recent-changes, MCP wp_recent_changes and CLI recent-changes), includes/class-content-inventory.php:280 (modified_after and modified_before on REST, MCP and CLI), and includes/class-wp-cli.php:210 (generate-password --expires). PHP reads a bare 4-digit year as HHMM today, so since=2026 means today 20:26 UTC and returns few or no rows, and modified_before=2026 includes nearly everything modified in 2026. --expires=2027 becomes today 20:27 UTC; before that time it passes the must-be-future check and mints a password that expires the same day. The audit log already guards against this with a format check before strtotime() (includes/class-audit-log.php:1129-1150, parse_time_filter()). R18API-01 is incomplete: it only rejects values strtotime() cannot parse.",
+      "why": "A caller asking for changes since 2026 gets a successful but nearly empty answer, and a password meant to last until 2027 stops working the same day.",
+      "fix": "Check the format before strtotime() at all three sites, at minimum refusing values with no full YYYY-MM-DD date with the existing 400 or CLI error, and add a bare-year test for each.",
+      "files": [
+        "includes/class-export.php",
+        "includes/class-content-inventory.php",
+        "includes/class-wp-cli.php",
+        "tests/phpunit/test-export-r18.php",
+        "tests/phpunit/test-class-wp-cli-scopes.php",
+        "tests/integration/test-export.php",
+        "tests/integration/test-content-inventory.php"
+      ],
+      "status": "merged",
+      "round": 61,
+      "rank": "",
+      "score": 33,
+      "star": true,
+      "star_round": 61,
+      "lane": "asc61-api2",
+      "pr": 683,
+      "sha": "70ef408"
+    },
+    {
+      "id": "R61UX-01",
+      "title": "Update now says 'already on the latest version' when the release lookup failed",
+      "category": "ux",
+      "severity": "P2",
+      "effort": "S",
+      "value": 4,
+      "evidence": "includes/class-updater.php:848-852: handle_run_update() treats an empty get_remote_release() result like 'no newer version' and flashes 'Nothing to update \u2014 you are already on the latest version.' as a green success. get_remote_release() (:1348-1400) returns false for a cached error, a failed GitHub request, a rate limit, an unreadable readme, a release that fails parsing, no eligible release, or disabled updates. The button is rendered from the cached release (includes/admin/class-admin-overview.php:347-357), so this happens when that cache has expired or been replaced by an error before the click. handle_check_updates() (:789-810) already handles the same case correctly with cached_error() and describe_error(), plus an update_check_failed audit row; handle_run_update() does neither.",
+      "why": "An admin who clicked 'Update now to X' is told the site is current while it still runs the old version, possibly one with a security hole, and nothing is audited.",
+      "fix": "When get_remote_release() returns false, flash the describe_error() text as handle_check_updates() does (info when neutral, otherwise error) and write an update_failed row; keep the 'latest version' success only for a release that was read and is not newer.",
+      "files": [
+        "includes/class-updater.php",
+        "tests/phpunit/test-class-updater.php"
+      ],
+      "status": "merged",
+      "round": 61,
+      "rank": "",
+      "score": 39,
+      "star": true,
+      "star_round": 61,
+      "lane": "asc61-qa1",
+      "pr": 686,
+      "sha": "904a9f0"
+    },
+    {
+      "id": "R61UX-02",
+      "title": "Update now and Rollback can be submitted twice and show no progress while they run",
+      "category": "ux",
+      "severity": "P3",
+      "effort": "M",
+      "value": 3,
+      "evidence": "Sibling of R57UX-06, R58UX-01 and R60UX-03, which covered only Generate, Rotate and Create user. The Update now form (includes/admin/class-admin-overview.php:349-357) and the Rollback forms (:371-386) have no data-asc-submit-once, so assets/admin.js:304-315 neither blocks a second submit nor shows progress. handle_run_update() (includes/class-updater.php:842-1039) and Backup_Manager::handle_rollback()/rollback_to() take no lock. The update request does a loopback probe (15 s timeout, :1092-1109), the download and folder swap, then up to two more probes, so it can run for a long time with no feedback. A second request can start its own upgrade of the same folder. Every probe also stores its token in the one HEALTH_TOKEN site transient and deletes it afterwards (:1093-1107), so overlapping updates can invalidate each other's health check, and a failed check triggers auto_rollback(). A second request that arrives while the plugin is deactivated for the swap finds no admin-post handler. Found by code reading, not reproduced.",
+      "why": "An impatient second click can run two folder swaps at once, roll back a good update, or leave the admin on an empty or error page instead of the result.",
+      "fix": "Add data-asc-submit-once ('Updating\u2026', 'Rolling back\u2026') with a role=status element to both forms, and guard both handlers with one shared server-side lock that answers a repeat with an 'already running' notice.",
+      "files": [
+        "includes/admin/class-admin-overview.php",
+        "includes/class-updater.php",
+        "includes/class-backup-manager.php",
+        "tests/phpunit/test-class-updater.php",
+        "tests/js/admin-submit-once.test.mjs",
+        "tests/admin-snapshots/html/overview.html"
+      ],
+      "status": "merged",
+      "round": 61,
+      "rank": "",
+      "score": 18,
+      "star": true,
+      "star_round": 61,
+      "lane": "asc61-qa1",
+      "pr": 686,
+      "sha": "904a9f0"
+    },
+    {
+      "id": "R61UX-03",
+      "title": "'Find another user' on Credentials discards everything typed in the Generate form",
+      "category": "ux",
+      "severity": "P3",
+      "effort": "M",
+      "value": 2,
+      "evidence": "includes/admin/class-admin-app-passwords.php:1765 renders the user search directly above the Generate form (:1766). render_user_search() (:2229-2239) is a separate GET form that sends only page, tab, the optional ai_user and the search term, so submitting it reloads the tab. Name, expiry, IP allowlist, sites and scopes are refilled only from $kept, the input of a refused Generate POST (e.g. :1784, :1789, :1801), so they return to defaults: no expiry, any IP, no scopes ticked. Neither the help text (:2243-2258) nor assets/admin.js warns about this or carries the values over.",
+      "why": "An admin who sets limits first and then searches for the user gets a blank form, and can generate an unrestricted password without noticing the limits are gone.",
+      "fix": "Carry the Generate fields across the search, for example by making the search a submit button of the Generate form that stores its input through Admin_Form_State and redirects back with the term.",
+      "files": [
+        "includes/admin/class-admin-app-passwords.php",
+        "tests/phpunit/test-creds-r17ux.php",
+        "tests/admin-snapshots/html/app-passwords.html",
+        "tests/admin-snapshots/html/app-passwords-user.html",
+        "tests/admin-snapshots/html/app-passwords-preview.html"
+      ],
+      "status": "merged",
+      "round": 61,
+      "rank": "",
+      "score": 12,
+      "star": true,
+      "star_round": 61,
+      "lane": "asc61-ux1",
+      "pr": 684,
+      "sha": "ebfcac5"
+    },
+    {
+      "id": "R61UX-04",
+      "title": "Cache purge report shows untranslated warnings and REST-only advice to admins",
+      "category": "ux",
+      "severity": "P3",
+      "effort": "S",
+      "value": 2,
+      "evidence": "Incomplete coverage of R23UX-02. admin_report() (includes/class-cache.php:378-396) rewords only the two object-cache warnings and passes every other one through unchanged (:387). Those are hard-coded English: 'Object cache flush returned false.' (:174), the LiteSpeed message (:208), Elementor (:234), '<layer>: purge failed; check the cache provider logs.' (:338) and the two Cloudflare errors (:429, :440). includes/class-admin-page.php:1154-1171 prints them as they are. The LiteSpeed text also tells the admin that 'A broad purge requires object=true and object_global=true', which are REST parameters the button cannot set; the admin_report() docblock gives that same reason for rewording the object-cache warnings.",
+      "why": "On a non-English site the explanation of a failed purge is in English, and LiteSpeed users are given a step they cannot take from wp-admin.",
+      "fix": "Have purge() also return a stable code and arguments per warning, and let admin_report() map each code to a translated admin sentence, leaving the REST, CLI and audit text in English.",
+      "files": [
+        "includes/class-cache.php",
+        "tests/phpunit/test-admin-asc23-cache.php",
+        "tests/phpunit/test-class-cache-cloudflare.php"
+      ],
+      "status": "merged",
+      "round": 61,
+      "rank": "",
+      "score": 17,
+      "star": true,
+      "star_round": 61,
+      "lane": "asc61-ux2",
+      "pr": 681,
+      "sha": "f1d75e4"
+    },
+    {
+      "id": "R61QA-01",
+      "title": "Rollback swaps plugin files without invalidating OPcache, so the bad version can keep running",
+      "category": "qa",
+      "severity": "P2",
+      "effort": "S",
+      "value": 4,
+      "evidence": "includes/class-backup-manager.php:675-676 swaps the plugin with $fs->move( $dest, $retired ) and $fs->move( $staged, $dest ). Nothing afterwards (:710-728) invalidates OPcache for $dest: a case-insensitive search for 'opcache' finds no match in includes/ or mu-plugin/. copy_dir() runs on the staging path (.ai-site-connector-rollback-*), so any per-file invalidation by core applies to those paths, not to the live ones. From knowledge of core (its source is not in this checkout): WP_Filesystem_Direct::move() is a plain rename without invalidation, while core's own move_dir() calls wp_opcache_invalidate_directory() after the move for this reason. Both rollback routes use this code: handle_rollback() (:475) and the updater's auto_rollback() (includes/class-updater.php:1235). auto_rollback() then records update_auto_rollback based on is_plugin_active() only, with no new loopback probe. tests/zip-upgrade-smoke.sh:192-196 starts its server with opcache.enable=0 and says OPcache 'could serve the old files for a moment after a swap', so the only end-to-end rollback test cannot catch this. progress.json has no entry mentioning OPcache.",
+      "why": "With opcache.validate_timestamps=0 the broken release keeps executing after a rollback reported as successful, until PHP is restarted; with default settings the old code can still be served for about 2 seconds.",
+      "fix": "After a successful swap, and after the move back when a swap fails, invalidate every PHP file under $dest: use wp_opcache_invalidate_directory() when it exists (WP 6.2+), otherwise loop wp_opcache_invalidate( $file, true ); add a test that the live paths are invalidated.",
+      "files": [
+        "includes/class-backup-manager.php",
+        "tests/phpunit/test-class-backup-manager.php",
+        "tests/integration/test-backup-rollback.php"
+      ],
+      "status": "merged",
+      "round": 61,
+      "rank": "",
+      "score": 39,
+      "star": true,
+      "star_round": 61,
+      "lane": "asc61-qa1",
+      "pr": 686,
+      "sha": "904a9f0"
+    },
+    {
+      "id": "R61QA-02",
+      "title": "R60QA-01 incomplete: manual rollback sends a network-active plugin to the single-site Plugins list",
+      "category": "qa",
+      "severity": "P3",
+      "effort": "S",
+      "value": 2,
+      "evidence": "includes/class-backup-manager.php:506: when the plugin is inactive after a manual rollback, rollback_outcome() always returns admin_url( 'plugins.php?plugin_status=inactive&s=ai-site-connector' ). It gets only $result and $active (:479, :492), and the rollback_to() result (from, to, reactivation_error) does not carry the network flag that activation_state() recorded before the swap. R60QA-01 (#677) fixed the same case only in the updater: inactive_plugins_url() (includes/class-updater.php:1283-1286) uses network_admin_url() when $activation['network'] is set, and its docblock says 'Only the network admin can restore a network activation'. The unit test (tests/phpunit/test-class-backup-manager.php:123-155) has no network case, and tests/multisite/activation.php:77-83 covers only rollbacks that reactivate successfully.",
+      "why": "On a multisite network, an admin who follows the 'Activate it on the Plugins screen' message activates the connector for one site only, so it stays off on every other site.",
+      "fix": "Return the recorded network flag from rollback_to(), have rollback_outcome() use network_admin_url() when it is set (ideally through one helper shared with the updater), and add a network-active case to the outcome test.",
+      "files": [
+        "includes/class-backup-manager.php",
+        "tests/phpunit/test-class-backup-manager.php",
+        "tests/multisite/activation.php"
+      ],
+      "status": "merged",
+      "round": 61,
+      "rank": "",
+      "score": 17,
+      "star": true,
+      "star_round": 61,
+      "lane": "asc61-qa1",
+      "pr": 686,
+      "sha": "904a9f0"
     }
   ],
   "done": [
@@ -11839,6 +12113,11 @@
       "when": "2026-12-31",
       "what": "Round 59 fixes merged, main CI green: #665, #666, #668, #667, #670, #669. No release cut. Issue #649 closed.",
       "evidence": "gh pr list; gh run list; gh issue view 649"
+    },
+    {
+      "when": "2027-01-01",
+      "what": "Round 61 fixes merged, main CI green: #681, #682, #683, #684, #686, #685. No release cut.",
+      "evidence": "gh pr view; gh run list"
     }
   ],
   "slug": "f537bc18-b7af-428b-af5c-85e360008e8d",
@@ -11848,7 +12127,7 @@
     "SEC2-02": "OPS-02",
     "SEC2-10": "OPS-01"
   },
-  "round": 60,
+  "round": 61,
   "roadmap": [
     {
       "id": "A1",
@@ -18546,6 +18825,193 @@
       "star": true,
       "pr": 678,
       "sha": "9fffea5"
+    },
+    {
+      "id": "R60-REL",
+      "area": "Program: next up",
+      "lane": "",
+      "title": "Release v0.73.0 after round 60",
+      "status": "merged",
+      "star": true,
+      "pr": 680,
+      "sha": "778471c"
+    },
+    {
+      "id": "R61-AUDIT",
+      "area": "Review",
+      "lane": "",
+      "title": "Audit main 778471c: security, API/MCP, admin UX/a11y, QA/compat",
+      "status": "done",
+      "star": true,
+      "round": 61
+    },
+    {
+      "id": "R61SEC-01",
+      "area": "Security",
+      "lane": "asc61-sec1",
+      "title": "AI Site Operator can read reviewer emails via WooCommerce /wc/v3/products/reviews",
+      "status": "merged",
+      "star": true,
+      "round": 61,
+      "star_round": 61,
+      "pr": 682,
+      "sha": "f3df63c"
+    },
+    {
+      "id": "R61API-01",
+      "area": "API / MCP",
+      "lane": "asc61-api1",
+      "title": "wp_update_post reads date \"2030\" as today 20:30, so a scheduled post can go live tonight",
+      "status": "merged",
+      "star": true,
+      "round": 61,
+      "star_round": 61,
+      "pr": 685,
+      "sha": "ab79226"
+    },
+    {
+      "id": "R61API-02",
+      "area": "API / MCP",
+      "lane": "asc61-api2",
+      "title": "since, modified_after/before and --expires read a bare year as a time today",
+      "status": "merged",
+      "star": true,
+      "round": 61,
+      "star_round": 61,
+      "pr": 683,
+      "sha": "70ef408"
+    },
+    {
+      "id": "R61UX-01",
+      "area": "UX",
+      "lane": "asc61-qa1",
+      "title": "Update now says 'already on the latest version' when the release lookup failed",
+      "status": "merged",
+      "star": true,
+      "round": 61,
+      "star_round": 61,
+      "pr": 686,
+      "sha": "904a9f0"
+    },
+    {
+      "id": "R61UX-02",
+      "area": "UX",
+      "lane": "asc61-qa1",
+      "title": "Update now and Rollback can be submitted twice and show no progress while they run",
+      "status": "merged",
+      "star": true,
+      "round": 61,
+      "star_round": 61,
+      "pr": 686,
+      "sha": "904a9f0"
+    },
+    {
+      "id": "R61UX-03",
+      "area": "UX",
+      "lane": "asc61-ux1",
+      "title": "'Find another user' on Credentials discards everything typed in the Generate form",
+      "status": "merged",
+      "star": true,
+      "round": 61,
+      "star_round": 61,
+      "pr": 684,
+      "sha": "ebfcac5"
+    },
+    {
+      "id": "R61UX-04",
+      "area": "UX",
+      "lane": "asc61-ux2",
+      "title": "Cache purge report shows untranslated warnings and REST-only advice to admins",
+      "status": "merged",
+      "star": true,
+      "round": 61,
+      "star_round": 61,
+      "pr": 681,
+      "sha": "f1d75e4"
+    },
+    {
+      "id": "R61QA-01",
+      "area": "QA",
+      "lane": "asc61-qa1",
+      "title": "Rollback swaps plugin files without invalidating OPcache, so the bad version can keep running",
+      "status": "merged",
+      "star": true,
+      "round": 61,
+      "star_round": 61,
+      "pr": 686,
+      "sha": "904a9f0"
+    },
+    {
+      "id": "R61QA-02",
+      "area": "QA",
+      "lane": "asc61-qa1",
+      "title": "R60QA-01 incomplete: manual rollback sends a network-active plugin to the single-site Plugins list",
+      "status": "merged",
+      "star": true,
+      "round": 61,
+      "star_round": 61,
+      "pr": 686,
+      "sha": "904a9f0"
+    },
+    {
+      "id": "R61-681",
+      "area": "Program: next up",
+      "lane": "asc61-ux2",
+      "title": "Round 61 fixes (#681): R61UX-04",
+      "status": "merged",
+      "star": true,
+      "pr": 681,
+      "sha": "f1d75e4"
+    },
+    {
+      "id": "R61-682",
+      "area": "Program: next up",
+      "lane": "asc61-sec1",
+      "title": "Round 61 fixes (#682): R61SEC-01",
+      "status": "merged",
+      "star": true,
+      "pr": 682,
+      "sha": "f3df63c"
+    },
+    {
+      "id": "R61-683",
+      "area": "Program: next up",
+      "lane": "asc61-api2",
+      "title": "Round 61 fixes (#683): R61API-02",
+      "status": "merged",
+      "star": true,
+      "pr": 683,
+      "sha": "70ef408"
+    },
+    {
+      "id": "R61-684",
+      "area": "Program: next up",
+      "lane": "asc61-ux1",
+      "title": "Round 61 fixes (#684): R61UX-03",
+      "status": "merged",
+      "star": true,
+      "pr": 684,
+      "sha": "ebfcac5"
+    },
+    {
+      "id": "R61-686",
+      "area": "Program: next up",
+      "lane": "asc61-qa1",
+      "title": "Round 61 fixes (#686): R61QA-01, R61UX-01, R61QA-02, R61UX-02",
+      "status": "merged",
+      "star": true,
+      "pr": 686,
+      "sha": "904a9f0"
+    },
+    {
+      "id": "R61-685",
+      "area": "Program: next up",
+      "lane": "asc61-api1",
+      "title": "Round 61 fixes (#685): R61API-01",
+      "status": "merged",
+      "star": true,
+      "pr": 685,
+      "sha": "ab79226"
     },
     {
       "id": "P59-104",

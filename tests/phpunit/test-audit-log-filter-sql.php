@@ -191,6 +191,29 @@ class AuditLogFilterSqlTest extends TestCase {
 		$this->assertSame( array(), $this->db->calls, 'refused before any query' );
 	}
 
+	/** R62QA-05: strtotime() alone rolls 2026-02-31 over to March. */
+	public function test_tool_query_refuses_impossible_since_and_until_dates(): void {
+		$real = self::REAL;
+		foreach ( array( 'since', 'until' ) as $key ) {
+			foreach ( array( '2026-02-31', '2026-02-29 10:00:00', '2026-04-31T00:00:00Z', '2026-13-01', '2026-00-10' ) as $value ) {
+				$res = $real::tool_query( array( $key => $value ) );
+				$this->assertInstanceOf( \WP_Error::class, $res, $key . ' ' . $value );
+				$this->assertSame( 'asc_audit_bad_time', $res->get_error_code(), $key . ' ' . $value );
+			}
+		}
+		$this->assertSame( array(), $this->db->calls, 'refused before any query' );
+	}
+
+	public function test_time_filter_keeps_real_dates_and_relative_windows(): void {
+		$real = self::REAL;
+		$this->assertSame( '2028-02-29 00:00:00', $real::parse_time_filter( '2028-02-29' ) );
+		$this->assertSame( '2026-01-31 12:05:06', $real::parse_time_filter( '2026-01-31T14:05:06+02:00' ) );
+		$before = time() - DAY_IN_SECONDS;
+		$window = strtotime( $real::parse_time_filter( '24h' ) . ' UTC' );
+		$this->assertGreaterThanOrEqual( $before, $window );
+		$this->assertLessThanOrEqual( time() - DAY_IN_SECONDS, $window );
+	}
+
 	public function test_count_without_filters_runs_one_fixed_query(): void {
 		$real = self::REAL;
 		$this->assertSame( 7, $real::count( array() ) );

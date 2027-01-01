@@ -349,6 +349,18 @@ asc_it(
 					asc_assert( $future['is_error'] && 'asc_invalid_arguments' === $future['data']['code'], 'future without date' );
 					$page = asc_it_mcp_call( 'wp_create_post', array( 'title' => 'x', 'content' => 'y', 'post_type' => 'page', 'categories' => array( $cat['term_id'] ) ) );
 					asc_assert( $page['is_error'] && 'asc_invalid_arguments' === $page['data']['code'], 'categories on a page' );
+					// R62API-01: core drops these without an error.
+					foreach (
+						array(
+							array( 'categories' => array( $cat['term_id'], 999999999 ) ),
+							array( 'tags' => array( $cat['term_id'] ) ),
+							array( 'featured_media' => 999999999 ),
+						) as $dropped
+					) {
+						$res = asc_it_mcp_call( 'wp_create_post', array_merge( array( 'title' => 'x', 'content' => 'y', 'status' => 'publish' ), $dropped ) );
+						asc_assert( $res['is_error'] && 'asc_invalid_arguments' === $res['data']['code'], 'accepted ' . wp_json_encode( $dropped ) . ': ' . wp_json_encode( $res['data'] ) );
+					}
+					asc_assert_same( (int) $before->publish, (int) wp_count_posts( 'post' )->publish, 'a refused create published a post' );
 					asc_assert_same( (int) $before->draft, (int) wp_count_posts( 'post' )->draft, 'a refused create wrote a post' );
 
 					$ok = asc_it_mcp_call(

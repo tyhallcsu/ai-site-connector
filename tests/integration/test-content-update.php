@@ -373,6 +373,10 @@ asc_it(
 				array( array( 'status' => 'trash' ), 'asc_invalid_status' ),
 				array( array( 'status' => 'future' ), 'asc_schedule_date' ),
 				array( array( 'date_gmt' => 'not a date' ), 'asc_invalid_date' ),
+				// R62QA-02: strtotime() would move these to 3 March.
+				array( array( 'status' => 'future', 'date_gmt' => '2030-02-31 09:00:00' ), 'asc_invalid_date' ),
+				array( array( 'status' => 'future', 'date_gmt' => '2030-02-31T09:00' ), 'asc_invalid_date' ),
+				array( array( 'status' => 'future', 'date_gmt' => '2030-02-31T09:00:00+02:00' ), 'asc_invalid_date' ),
 				array( array( 'meta' => array( 'asc_it_unregistered_meta' => 'x' ) ), 'asc_meta_not_allowed' ),
 				array( array( 'bogus' => 'x' ), 'asc_unknown_field' ),
 				array( array(), 'asc_no_changes' ),

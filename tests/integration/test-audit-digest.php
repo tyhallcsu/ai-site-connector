@@ -30,7 +30,7 @@ function asc_it_with_digest( array $options, $fn ) {
 	require_once ABSPATH . WPINC . '/PHPMailer/SMTP.php';
 	require_once ABSPATH . WPINC . '/PHPMailer/Exception.php';
 
-	$names = array( AI_Site_Connector_Audit_Digest::CADENCE_OPTION, AI_Site_Connector_Audit_Digest::RECIPIENTS_OPTION, 'admin_email' );
+	$names = array( AI_Site_Connector_Audit_Digest::CADENCE_OPTION, AI_Site_Connector_Audit_Digest::RECIPIENTS_OPTION, AI_Site_Connector_Audit_Digest::WINDOW_END_OPTION, 'admin_email' );
 	$prev  = array();
 	foreach ( array_unique( array_merge( $names, array_keys( $options ) ) ) as $name ) {
 		$prev[ $name ] = get_option( $name, null );
@@ -38,6 +38,7 @@ function asc_it_with_digest( array $options, $fn ) {
 	$defaults = array(
 		AI_Site_Connector_Audit_Digest::CADENCE_OPTION    => null,
 		AI_Site_Connector_Audit_Digest::RECIPIENTS_OPTION => null,
+		AI_Site_Connector_Audit_Digest::WINDOW_END_OPTION => null,
 		'admin_email'                                     => 'admin@example.org',
 	);
 	foreach ( array_merge( $defaults, $options ) as $name => $value ) {
@@ -407,7 +408,7 @@ asc_it(
 				}
 				asc_assert_same( 1, count( $sent ), 'digest not mailed' );
 				$body = $sent[0][2];
-				asc_assert( 1 === preg_match( '/(\d+) events in the last 1 day\./', $body, $m ), 'event count line missing' );
+				asc_assert( 1 === preg_match( '/(\d+) events from /', $body, $m ), 'event count line missing' );
 				$total = (int) $m[1];
 				asc_assert( $total >= 5, 'event count under-reports the window: ' . $total );
 				asc_assert( false !== strpos( $body, 'Showing the most recent 3 of ' . $total . ' events' ), 'no truncation notice' );
@@ -432,8 +433,9 @@ asc_it(
 				}
 				asc_assert_same( 1, count( $sent ), 'test digest not mailed' );
 				asc_assert( false === strpos( $sent[0][2], 'older events are not listed' ), 'notice shown without truncation' );
-				// One event over the 7-day test window: each count pluralised on its own (R56UX-01).
-				asc_assert( false !== strpos( $sent[0][2], '1 event in the last 7 days.' ), 'single-event 7-day count line wrong' );
+				asc_assert( false !== strpos( $sent[0][2], '1 event from ' ), 'single-event count line wrong' );
+				// R62QA-01: a test send must not move the scheduled window.
+				asc_assert_same( false, get_option( AI_Site_Connector_Audit_Digest::WINDOW_END_OPTION ), 'test send stored a window end' );
 			}
 		);
 	}
@@ -484,5 +486,198 @@ asc_it(
 				asc_assert( false !== strpos( $flash['msg'], 'failed for 1 of 2: sec@example.com.' ), 'failed address named: ' . $flash['msg'] );
 			}
 		);
+	}
+);
+
+/**
+ * Messages of digest_failed rows newer than $after_id, oldest first. Each
+ * must carry the failure status.
+ *
+ * @param int $after_id Row id.
+ * @return string[]
+ */
+function asc_it_digest_failed_rows( $after_id ) {
+	global $wpdb;
+	$table = AI_Site_Connector_Audit_Log::table_name();
+	$rows  = $wpdb->get_results( $wpdb->prepare( "SELECT status, message FROM {$table} WHERE action = 'digest_failed' AND id > %d ORDER BY id", $after_id ) );
+	foreach ( $rows as $row ) {
+		asc_assert_same( 'failure', $row->status, 'digest_failed status' );
+	}
+	return wp_list_pluck( $rows, 'message' );
+}
+
+/**
+ * Set the age of every row of one action.
+ *
+ * @param string $action  Action slug.
+ * @param int    $seconds Age in seconds.
+ */
+function asc_it_digest_age_rows( $action, $seconds ) {
+	global $wpdb;
+	$wpdb->update( AI_Site_Connector_Audit_Log::table_name(), array( 'created_at' => gmdate( 'Y-m-d H:i:s', time() - $seconds ) ), array( 'action' => $action ) );
+}
+
+asc_it(
+	'digest: a late second run starts where the first one ended, and the digest rows alone send nothing (R62QA-01)',
+	function () {
+		$restore = asc_it_digest_empty_window();
+		try {
+			asc_it_with_digest(
+				array(
+					AI_Site_Connector_Audit_Digest::CADENCE_OPTION    => 'daily',
+					AI_Site_Connector_Audit_Digest::RECIPIENTS_OPTION => 'ops@example.org',
+				),
+				function ( $sent ) {
+					$option = AI_Site_Connector_Audit_Digest::WINDOW_END_OPTION;
+					// An empty first run keeps its window start for the next one.
+					AI_Site_Connector_Audit_Digest::run_digest();
+					$start = (int) get_option( $option );
+					asc_assert( 0 === count( $sent ) && $start > 0 && $start <= time() - DAY_IN_SECONDS, 'empty first run did not keep its window start: ' . $start );
+
+					AI_Site_Connector_Audit_Log::record( 'asc_it_digest_first', array( 'message' => 'First run row.' ) );
+					$before = time();
+					AI_Site_Connector_Audit_Digest::run_digest();
+					asc_assert_same( 1, count( $sent ), 'first digest' );
+					$end = (int) get_option( $option );
+					asc_assert( $end >= $before && $end <= time(), 'window end stored: ' . $end );
+
+					// Only the digest's own digest_sent row is new: no email, window end kept.
+					asc_it_digest_age_rows( 'asc_it_digest_first', 40 * HOUR_IN_SECONDS );
+					AI_Site_Connector_Audit_Digest::run_digest();
+					asc_assert_same( 1, count( $sent ), 'digest_sent row caused another digest' );
+					asc_assert_same( $end, (int) get_option( $option ), 'skipped run moved the window end' );
+
+					// The first run was 29 hours ago; an event followed it two hours later.
+					$end = time() - 29 * HOUR_IN_SECONDS;
+					update_option( $option, $end, false );
+					asc_it_digest_age_rows( 'digest_sent', 29 * HOUR_IN_SECONDS );
+					AI_Site_Connector_Audit_Log::record( 'asc_it_digest_gap', array( 'message' => 'Row in the gap.' ) );
+					asc_it_digest_age_rows( 'asc_it_digest_gap', 27 * HOUR_IN_SECONDS );
+					AI_Site_Connector_Audit_Digest::run_digest();
+					asc_assert_same( 2, count( $sent ), 'second digest' );
+					asc_assert( false !== strpos( $sent[1][2], 'asc_it_digest_gap' ), 'event between the runs skipped' );
+					asc_assert( false === strpos( $sent[1][2], 'asc_it_digest_first' ), 'event of the first digest repeated' );
+					asc_assert( false !== strpos( $sent[1][2], esc_html( ' from ' . AI_Site_Connector_Admin_Page::format_local_time( $end ) . ' to ' ) ), 'real window not shown' );
+					asc_assert( (int) get_option( $option ) > $end, 'window end not advanced' );
+				}
+			);
+		} finally {
+			$restore();
+		}
+	}
+);
+
+asc_it(
+	'digest: turning the digest off forgets the last window (R62QA-01)',
+	function () {
+		asc_it_with_digest(
+			array(
+				AI_Site_Connector_Audit_Digest::CADENCE_OPTION    => 'daily',
+				AI_Site_Connector_Audit_Digest::WINDOW_END_OPTION => 1767366000,
+			),
+			function () {
+				$save = array( 'AI_Site_Connector_Audit_Digest', 'handle_save_settings' );
+				asc_it_digest_admin_post( $save, array( 'digest_cadence' => 'weekly' ) );
+				asc_assert_same( 1767366000, (int) get_option( AI_Site_Connector_Audit_Digest::WINDOW_END_OPTION ), 'cadence change keeps the window end' );
+				asc_it_digest_admin_post( $save, array( 'digest_cadence' => 'off' ) );
+				asc_assert_same( false, get_option( AI_Site_Connector_Audit_Digest::WINDOW_END_OPTION ), 'off keeps a stale window end' );
+			}
+		);
+	}
+);
+
+asc_it(
+	'digest: a scheduled run that fails for some or all recipients records digest_failed without addresses (R62QA-03)',
+	function () {
+		asc_it_with_digest(
+			array(
+				AI_Site_Connector_Audit_Digest::CADENCE_OPTION    => 'daily',
+				AI_Site_Connector_Audit_Digest::RECIPIENTS_OPTION => 'ops@example.org, sec@example.com',
+			),
+			function ( $sent ) {
+				global $wpdb;
+				$table   = AI_Site_Connector_Audit_Log::table_name();
+				$option  = AI_Site_Connector_Audit_Digest::WINDOW_END_OPTION;
+				$run     = array( 'AI_Site_Connector_Audit_Digest', 'run_digest' );
+				$refused = array( 'ops@example.org', 'sec@example.com' );
+				$refuse  = static function ( $phpmailer ) use ( &$refused ) {
+					foreach ( $phpmailer->getToAddresses() as $address ) {
+						if ( in_array( $address[0], $refused, true ) ) {
+							$phpmailer->asc_refuse = true;
+						}
+					}
+				};
+				AI_Site_Connector_Audit_Log::record( 'asc_it_digest_event', array( 'message' => 'Synthetic digest row.' ) );
+
+				$last = (int) $wpdb->get_var( "SELECT MAX(id) FROM {$table}" );
+				asc_it_with_filter( 'phpmailer_init', $refuse, $run );
+				asc_assert_same( 0, count( $sent ), 'every email refused' );
+				$rows = asc_it_digest_failed_rows( $last );
+				asc_assert_same( 1, count( $rows ), 'one digest_failed row for a total failure' );
+				asc_assert( false !== strpos( $rows[0], 'failed for 2 of 2 recipients' ), 'total failure counts: ' . $rows[0] );
+				asc_assert( false === strpos( $rows[0], '@' ), 'address in the audit row' );
+				// Even on the first run the start is kept, so a late retry still covers this window.
+				$kept = (int) get_option( $option );
+				asc_assert( $kept > 0 && $kept <= time() - DAY_IN_SECONDS, 'failed digest did not keep its window start: ' . $kept );
+
+				$refused = array( 'sec@example.com' );
+				$last    = (int) $wpdb->get_var( "SELECT MAX(id) FROM {$table}" );
+				asc_it_with_filter( 'phpmailer_init', $refuse, $run );
+				asc_assert_same( 1, count( $sent ), 'one email accepted' );
+				$rows = asc_it_digest_failed_rows( $last );
+				asc_assert_same( 1, count( $rows ), 'one digest_failed row for a partial failure' );
+				asc_assert( false !== strpos( $rows[0], 'failed for 1 of 2 recipients' ), 'partial failure counts: ' . $rows[0] );
+				asc_assert( false === strpos( $rows[0], '@' ), 'address in the audit row' );
+				asc_assert( (int) get_option( $option ) > $kept, 'partly sent digest did not move the window' );
+
+				AI_Site_Connector_Audit_Log::record( 'asc_it_digest_event', array( 'message' => 'Synthetic digest row.' ) );
+				$last = (int) $wpdb->get_var( "SELECT MAX(id) FROM {$table}" );
+				AI_Site_Connector_Audit_Digest::run_digest();
+				asc_assert_same( array(), asc_it_digest_failed_rows( $last ), 'successful digest recorded a failure' );
+
+				update_option( AI_Site_Connector_Audit_Digest::RECIPIENTS_OPTION, 'not-an-email' );
+				AI_Site_Connector_Audit_Digest::run_digest();
+				$rows = asc_it_digest_failed_rows( $last );
+				asc_assert_same( 1, count( $rows ), 'one digest_failed row without recipients' );
+				asc_assert( false !== strpos( $rows[0], 'no valid recipient' ), 'no-recipient message: ' . $rows[0] );
+			}
+		);
+	}
+);
+
+asc_it(
+	'digest: a capped list of digest rows alone sends nothing, but a real event behind it does (R62QA-01)',
+	function () {
+		$restore = asc_it_digest_empty_window();
+		try {
+			asc_it_with_digest(
+				array(
+					AI_Site_Connector_Audit_Digest::CADENCE_OPTION    => 'daily',
+					AI_Site_Connector_Audit_Digest::RECIPIENTS_OPTION => 'ops@example.org',
+				),
+				function ( $sent ) {
+					$run = static function () {
+						asc_it_with_filter(
+							'ai_site_connector_audit_digest_max_events',
+							static function () {
+								return 1;
+							},
+							array( 'AI_Site_Connector_Audit_Digest', 'run_digest' )
+						);
+					};
+					AI_Site_Connector_Audit_Log::record( 'digest_sent', array( 'message' => 'Synthetic digest row.' ) );
+					AI_Site_Connector_Audit_Log::record( 'digest_failed', array( 'message' => 'Synthetic digest row.' ) );
+					$run();
+					asc_assert_same( 0, count( $sent ), 'digest rows alone caused a digest' );
+
+					AI_Site_Connector_Audit_Log::record( 'asc_it_digest_event', array( 'message' => 'Synthetic event.' ) );
+					AI_Site_Connector_Audit_Log::record( 'digest_sent', array( 'message' => 'Synthetic digest row.' ) );
+					$run();
+					asc_assert_same( 1, count( $sent ), 'event behind the cap not reported' );
+				}
+			);
+		} finally {
+			$restore();
+		}
 	}
 );

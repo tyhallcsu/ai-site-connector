@@ -14,6 +14,7 @@ function element(initial = {}) {
 		classes,
 		textContent: '',
 		getAttribute: (k) => (k in map ? map[k] : null),
+		hasAttribute: (k) => k in map,
 		setAttribute: (k, v) => { map[k] = String(v); },
 		removeAttribute: (k) => { delete map[k]; },
 		classList: { toggle(c, on) { if (on) classes.add(c); else classes.delete(c); } },
@@ -47,8 +48,8 @@ function fixture(attrs = { 'data-asc-submit-once': 'Generating…' }, confirms =
 		window, document, navigator: {}, console, clearTimeout() {},
 		setTimeout(fn) { timers.push(fn); return timers.length; },
 	});
-	function submit() {
-		const e = { target: form, defaultPrevented: false, preventDefault() { e.defaultPrevented = true; } };
+	function submit(submitter = btn) {
+		const e = { target: form, submitter, defaultPrevented: false, preventDefault() { e.defaultPrevented = true; } };
 		(listeners.submit || []).forEach((fn) => fn(e));
 		return !e.defaultPrevented;
 	}
@@ -83,6 +84,35 @@ test('other forms are left alone', () => {
 	assert.equal(f.submit(), true);
 	assert.equal(f.submit(), true);
 	assert.equal(f.btn.getAttribute('aria-disabled'), null);
+});
+
+// R62UX-02: Search users submits the Generate form but creates nothing.
+test('a search leaves the main button and status alone and can be repeated', () => {
+	const f = fixture();
+	const search = element({ 'data-asc-submit-plain': '' });
+	assert.equal(f.submit(search), true);
+	assert.equal(f.form.getAttribute('data-asc-submitting'), null);
+	assert.equal(f.btn.getAttribute('aria-disabled'), null);
+	assert.ok(!f.btn.classes.has('disabled'));
+	assert.equal(f.status.textContent, '');
+	assert.equal(f.timers.length, 0);
+	assert.equal(f.submit(search), true);
+	assert.equal(f.submit(), true);
+	assert.equal(f.status.textContent, 'Generating…');
+	// Leaving the page now would lose the password that is being created.
+	assert.equal(f.submit(search), false);
+});
+
+test('a browser without event.submitter still sends the form once', () => {
+	const f = fixture();
+	assert.equal(f.submit(null), true);
+	assert.equal(f.status.textContent, 'Generating…');
+	assert.equal(f.submit(null), false);
+});
+
+test('Search users is marked as not the main action of the Generate form', () => {
+	const php = readFileSync(new URL('../../includes/admin/class-admin-app-passwords.php', import.meta.url), 'utf8');
+	assert.match(php, /USER_SEARCH_BUTTON \); \?>" value="1" formnovalidate data-asc-submit-plain</);
 });
 
 // R58UX-01: Rotate has both attributes.

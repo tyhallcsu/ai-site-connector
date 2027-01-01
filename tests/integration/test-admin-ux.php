@@ -232,7 +232,7 @@ asc_it(
 		);
 		asc_assert( false === strpos( $conn, 'Status for you' ), 'old ambiguous column label is still shown' );
 		asc_assert( false !== strpos( $conn, 'Allowed for you (admin, not the AI user)' ), 'tool status column is not labelled as the admin view' );
-		asc_assert( false !== strpos( $conn, 'asc_op=rest%3Apurge_cache' ) || false !== strpos( $conn, 'asc_op=rest:purge_cache' ), 'no per-tool Access Preview link' );
+		asc_assert( false !== strpos( $conn, 'asc_op=rest%3Apurge_cache' ), 'no per-tool Access Preview link' );
 	}
 );
 

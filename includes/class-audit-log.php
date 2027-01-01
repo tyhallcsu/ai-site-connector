@@ -1128,6 +1128,9 @@ class AI_Site_Connector_Audit_Log {
 	/**
 	 * Normalize a since/until filter to 'Y-m-d H:i:s' UTC.
 	 *
+	 * An impossible date is refused: strtotime() rolls 2026-02-31 over to
+	 * March (R61API-02, R62QA-05).
+	 *
 	 * @param string $value Raw filter.
 	 * @return string|null Null when unparseable.
 	 */
@@ -1141,7 +1144,7 @@ class AI_Site_Connector_Audit_Log {
 			);
 			return gmdate( 'Y-m-d H:i:s', time() - (int) $m[1] * $unit[ strtolower( $m[2] ) ] );
 		}
-		if ( ! preg_match( '/^\d{4}-\d{2}-\d{2}([ T]\d{2}:\d{2}(:\d{2})?(\.\d+)?(Z|[+-]\d{2}:?\d{2})?)?$/', $value ) ) {
+		if ( ! preg_match( '/^(\d{4})-(\d{2})-(\d{2})([ T]\d{2}:\d{2}(:\d{2})?(\.\d+)?(Z|[+-]\d{2}:?\d{2})?)?$/', $value, $m ) || ! checkdate( (int) $m[2], (int) $m[3], (int) $m[1] ) ) {
 			return null;
 		}
 		$has_zone = (bool) preg_match( '/(Z|[+-]\d{2}:?\d{2})$/', $value );

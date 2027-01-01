@@ -146,6 +146,17 @@ class AdminAsc24AdminTest extends TestCase {
 		);
 	}
 
+	/** R62UX-01: tab_url() encodes the values, so the handler passes them raw. */
+	public function test_live_check_redirect_passes_a_plus_tagged_search_raw(): void {
+		$back = $this->live_check(
+			array(
+				'ai_user_id'     => '42',
+				'ai_user_search' => 'admin+ai-agent@example.com',
+			)
+		);
+		$this->assertSame( 'admin+ai-agent@example.com', $back['ai_user_search'] );
+	}
+
 	public function test_live_check_redirect_keeps_the_user_after_a_pass_without_search(): void {
 		$this->assertSame( array( 'ai_user' => 42 ), $this->live_check( array( 'ai_user_id' => '42' ), true, 'pass' ) );
 	}

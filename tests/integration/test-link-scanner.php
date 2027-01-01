@@ -312,10 +312,11 @@ asc_it(
 	'links #564: long malformed markup stays bounded',
 	function () {
 		$inputs = array(
-			'unclosed quotes' => str_repeat( '<a title="x href=/q ', 20000 ) . '<a href="/end">e</a>',
-			'unclosed tags'   => str_repeat( '<a href="/u" ', 20000 ),
-			'comment openers' => str_repeat( '<!-- <a href="/c">', 20000 ),
-			'equals soup'     => '<a ' . str_repeat( '= "', 50000 ) . '>' . str_repeat( 'x', 100000 ),
+			'unclosed quotes'  => str_repeat( '<a title="x href=/q ', 20000 ) . '<a href="/end">e</a>',
+			'unclosed tags'    => str_repeat( '<a href="/u" ', 20000 ),
+			'comment openers'  => str_repeat( '<!-- <a href="/c">', 20000 ),
+			'unclosed anchors' => str_repeat( '<a href="/u">x', 50000 ), // R62QA-04.
+			'equals soup'      => '<a ' . str_repeat( '= "', 50000 ) . '>' . str_repeat( 'x', 100000 ),
 		);
 		foreach ( $inputs as $name => $html ) {
 			$t = microtime( true );

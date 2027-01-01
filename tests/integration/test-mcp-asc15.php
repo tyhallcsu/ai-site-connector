@@ -113,6 +113,42 @@ asc_it(
 );
 
 asc_it(
+	'mcp asc15: the post tools refuse a day that is not in the calendar (R62QA-02)',
+	function () {
+		$post = (int) wp_insert_post( array( 'post_title' => 'ASC15 impossible day', 'post_content' => 'Draft body', 'post_status' => 'draft' ) );
+		asc_assert( $post > 0, 'draft not created' );
+		try {
+			$before = get_post_field( 'post_date', $post );
+			asc_it_with_permissions(
+				array( 'write_content' => true ),
+				function () use ( $post, $before ) {
+					foreach ( array( '2030-02-31', '2030-02-31T09:00:00', '2030-02-31T09:00:00+02:00' ) as $date ) {
+						$count = (array) wp_count_posts( 'post' );
+						foreach (
+							array(
+								array( 'wp_update_post', array( 'id' => $post, 'date' => $date ) ),
+								array( 'wp_update_post', array( 'id' => $post, 'status' => 'future', 'date' => $date ) ),
+								array( 'wp_create_post', array( 'title' => 'ASC15 impossible day', 'content' => 'Body', 'status' => 'future', 'date' => $date ) ),
+								array( 'wp_list_posts', array( 'after' => $date ) ),
+							) as $call
+						) {
+							$res = asc_it_mcp_call( $call[0], $call[1] );
+							asc_assert( $res['is_error'] && 'asc_invalid_arguments' === $res['data']['code'], $call[0] . ' accepted ' . $date . ': ' . wp_json_encode( $res['data'] ) );
+						}
+						clean_post_cache( $post );
+						asc_assert_same( 'draft', get_post_status( $post ), 'status changed by ' . $date );
+						asc_assert_same( $before, get_post_field( 'post_date', $post ), 'date changed by ' . $date );
+						asc_assert_same( $count, (array) wp_count_posts( 'post' ), 'a refused create wrote a post' );
+					}
+				}
+			);
+		} finally {
+			wp_delete_post( $post, true );
+		}
+	}
+);
+
+asc_it(
 	'mcp asc15: the post tools accept complete dates outside core\'s format (R61API-01)',
 	function () {
 		$ids = array();

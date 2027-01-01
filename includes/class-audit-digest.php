@@ -3,8 +3,9 @@
  * Audit-log digest email — optional periodic summary of recent events.
  *
  * Lighter-weight alternative to a real-time webhook forwarder. Bundles
- * audit events from the last 24 hours or 7 days into a single email at
- * a configurable cadence (off / daily / weekly), grouped by event type.
+ * audit events since the last digest (24 hours or 7 days on the first run)
+ * into a single email at a configurable cadence (off / daily / weekly),
+ * grouped by event type.
  *
  * @package AI_Site_Connector
  */
@@ -18,6 +19,15 @@ class AI_Site_Connector_Audit_Digest {
 	const CRON_HOOK         = 'ai_site_connector_audit_digest';
 	const CADENCE_OPTION    = 'ai_site_connector_digest_cadence';
 	const RECIPIENTS_OPTION = 'ai_site_connector_digest_recipients';
+	/**
+	 * Unix time up to which scheduled digests have covered the log
+	 * (R62QA-01): the end of the last one sent, or the start of the first
+	 * window while none was. The next scheduled digest starts there, so
+	 * events are not skipped when WP-Cron runs late.
+	 */
+	const WINDOW_END_OPTION = 'ai_site_connector_digest_window_end';
+	/** Audit actions the digest itself writes; they never justify an email on their own. */
+	const OWN_ACTIONS = array( 'digest_sent', 'digest_failed' );
 	// Admin_Form_State key for a save with rejected recipients (R33UX-01).
 	const FORM_KEY = 'digest';
 	// Element id of the Audit tab's digest card; a save with rejected recipients lands on it (R33UX-01).
@@ -87,6 +97,10 @@ class AI_Site_Connector_Audit_Digest {
 		if ( wp_get_schedule( self::CRON_HOOK ) !== self::cadence() ) {
 			self::unschedule_cron();
 		}
+		if ( 'off' === self::cadence() ) {
+			// Turning the digest on again later starts with a normal window, not the whole pause.
+			delete_option( self::WINDOW_END_OPTION );
+		}
 		self::maybe_schedule_cron();
 	}
 
@@ -104,7 +118,68 @@ class AI_Site_Connector_Audit_Digest {
 			return;
 		}
 		$window = 'weekly' === $cadence ? 7 * DAY_IN_SECONDS : DAY_IN_SECONDS;
-		self::send_digest( $window, false );
+		// Taken before the events are read: a row written while the mail goes out belongs to the next digest.
+		$now    = time();
+		$start  = self::scheduled_window_start( $now, $window, (int) get_option( self::WINDOW_END_OPTION, 0 ), AI_Site_Connector_Audit_Log::retention_days() );
+		$result = self::send_digest( $start, $now, false );
+		// Not sent (empty window, failed mail): keep the start, also on the first run, so the next digest covers it.
+		update_option( self::WINDOW_END_OPTION, $result['sent'] ? $now : $start, false );
+		self::record_scheduled_failure( $result );
+	}
+
+	/**
+	 * Start of a scheduled digest's window (R62QA-01): where the last sent
+	 * digest ended, so a late WP-Cron run, a skipped empty window or a failed
+	 * send leaves no gap. Reaches back no further than the log retention (or
+	 * one cadence window, if longer). Without a usable previous end it is one
+	 * cadence window.
+	 *
+	 * @param int $now            Current Unix time, the end of the window.
+	 * @param int $window         Cadence window in seconds.
+	 * @param int $last_end       Stored end of the last sent window, 0 when there is none.
+	 * @param int $retention_days Audit log retention in days.
+	 * @return int Unix time.
+	 */
+	public static function scheduled_window_start( $now, $window, $last_end, $retention_days ) {
+		if ( $last_end <= 0 || $last_end > $now ) {
+			return $now - $window;
+		}
+		return max( $last_end, $now - max( $window, $retention_days * DAY_IN_SECONDS ) );
+	}
+
+	/**
+	 * Leave an audit row when a scheduled digest did not reach every
+	 * recipient (R62QA-03). Holds counts only, never addresses.
+	 *
+	 * @param array $result Result of send_digest().
+	 */
+	private static function record_scheduled_failure( array $result ) {
+		// Audit rows are stored in English, untranslated (R5UX-27).
+		if ( isset( $result['skipped'] ) ) {
+			if ( 'no_recipients' !== $result['skipped'] ) {
+				return;
+			}
+			$message = 'Scheduled digest not sent: no valid recipient is configured.';
+		} elseif ( ! empty( $result['failed'] ) ) {
+			$message = sprintf(
+				'Scheduled digest email failed for %1$d of %2$d recipients (%3$d events). Check the server mail config.',
+				count( $result['failed'] ),
+				(int) $result['total'],
+				(int) $result['events']
+			);
+			if ( ! $result['sent'] ) {
+				$message .= ' The next digest covers these events again.';
+			}
+		} else {
+			return;
+		}
+		AI_Site_Connector_Audit_Log::record(
+			'digest_failed',
+			array(
+				'status'  => AI_Site_Connector_Audit_Log::STATUS_FAILURE,
+				'message' => $message,
+			)
+		);
 	}
 
 	/**
@@ -274,7 +349,8 @@ class AI_Site_Connector_Audit_Digest {
 		}
 		check_admin_referer( 'ai_site_connector_send_test_digest', AI_Site_Connector_Admin_Page::NONCE_FIELD );
 
-		$result = self::send_digest( 7 * DAY_IN_SECONDS, true );
+		$now    = time();
+		$result = self::send_digest( $now - 7 * DAY_IN_SECONDS, $now, true );
 		$notice = self::test_send_notice( $result );
 		AI_Site_Connector_Admin_Page::flash_public( $notice['msg'], $notice['type'] );
 		wp_safe_redirect( AI_Site_Connector_Admin_Page::tab_url( 'audit' ) );
@@ -334,28 +410,29 @@ class AI_Site_Connector_Audit_Digest {
 	 * how many emails were sent, total how many were tried and failed the
 	 * addresses wp_mail() refused.
 	 *
-	 * @param int  $window_seconds Look-back window in seconds.
-	 * @param bool $is_test        True when called from "Send test digest now".
+	 * @param int  $start   Start of the window, Unix time.
+	 * @param int  $end     End of the window (now), Unix time.
+	 * @param bool $is_test True when called from "Send test digest now".
 	 * @return array{sent:bool, recipients:int, events:int, total?:int, failed?:string[], skipped?:string}
 	 */
-	private static function send_digest( $window_seconds, $is_test ) {
+	private static function send_digest( $start, $end, $is_test ) {
 		$recipients = self::recipients();
 		if ( empty( $recipients ) ) {
 			return array( 'sent' => false, 'recipients' => 0, 'events' => 0, 'skipped' => 'no_recipients' );
 		}
 
-		$cutoff = time() - (int) $window_seconds;
 		$max    = max( 1, min( 5000, (int) apply_filters( 'ai_site_connector_audit_digest_max_events', self::MAX_EVENTS ) ) );
-		$events = (array) AI_Site_Connector_Audit_Log::since( $cutoff, $max );
+		$events = (array) AI_Site_Connector_Audit_Log::since( $start, $max );
 		// A full page may hide older rows: count the whole window so the
 		// email says how many it left out instead of under-reporting.
 		$total = count( $events );
 		if ( $total >= $max ) {
-			$total = max( $total, AI_Site_Connector_Audit_Log::count( array( 'since' => gmdate( 'Y-m-d H:i:s', $cutoff ) ) ) );
+			$total = max( $total, AI_Site_Connector_Audit_Log::count( array( 'since' => gmdate( 'Y-m-d H:i:s', $start ) ) ) );
 		}
 
 		// Skip empty digests on auto-runs (still send on tests for verification).
-		if ( ! $is_test && empty( $events ) ) {
+		// The digest's own rows do not count, or each digest would cause the next one.
+		if ( ! $is_test && count( $events ) === $total && ! self::has_reportable_events( $events ) ) {
 			return array( 'sent' => false, 'recipients' => count( $recipients ), 'events' => 0, 'skipped' => 'empty_window' );
 		}
 
@@ -374,7 +451,7 @@ class AI_Site_Connector_Audit_Digest {
 			);
 		}
 
-		list( $html, $plain ) = self::compose_email( $events, $window_seconds, $is_test, $total );
+		list( $html, $plain ) = self::compose_email( $events, $start, $end, $is_test, $total );
 
 		// No From header: wp_mail() and the wp_mail_from filter (or an SMTP
 		// plugin) choose a sender the site's domain may send as. Forcing
@@ -422,19 +499,35 @@ class AI_Site_Connector_Audit_Digest {
 	}
 
 	/**
+	 * Whether any row was written by something other than the digest itself.
+	 *
+	 * @param array $events Rows from AI_Site_Connector_Audit_Log::since().
+	 * @return bool
+	 */
+	private static function has_reportable_events( array $events ) {
+		foreach ( $events as $row ) {
+			$row = (array) $row;
+			if ( ! in_array( isset( $row['action'] ) ? $row['action'] : '', self::OWN_ACTIONS, true ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * Compose HTML + plain-text bodies for the digest.
 	 *
 	 * @param array $events  Rows from AI_Site_Connector_Audit_Log::since().
-	 * @param int   $window  Window in seconds.
+	 * @param int   $start   Start of the window, Unix time.
+	 * @param int   $end     End of the window, Unix time.
 	 * @param bool  $is_test Whether this is a test send.
 	 * @param int   $total   Events in the whole window; more than count( $events ) when the list was capped.
 	 * @return array{0:string,1:string} [html, plain]
 	 */
-	private static function compose_email( $events, $window, $is_test, $total ) {
+	private static function compose_email( $events, $start, $end, $is_test, $total ) {
 		$total   = max( (int) $total, count( $events ) );
 		$omitted = $total - count( $events );
 		$grouped = self::group_events( $events );
-		$days    = max( 1, (int) round( $window / DAY_IN_SECONDS ) );
 		$site    = wp_specialchars_decode( (string) get_bloginfo( 'name' ), ENT_QUOTES );
 
 		$heading = sprintf(
@@ -442,21 +535,17 @@ class AI_Site_Connector_Audit_Digest {
 			__( '%s — AI Site Connector digest', 'ai-site-connector' ),
 			$site
 		);
-		// Each count gets its own plural form (R56UX-01): '5 events in the
-		// last 1 day.', not '5 events in the last 1 days.'.
+		// The real window, which is longer than the cadence after a late run (R62QA-01).
 		$count_line = sprintf(
-			/* translators: 1: number of events (e.g. "5 events"), 2: window length (e.g. "1 day"). */
-			__( '%1$s in the last %2$s.', 'ai-site-connector' ),
+			/* translators: 1: number of events (e.g. "5 events"), 2: start date and time, 3: end date and time. */
+			__( '%1$s from %2$s to %3$s.', 'ai-site-connector' ),
 			sprintf(
 				/* translators: %d: number of events. */
 				_n( '%d event', '%d events', $total, 'ai-site-connector' ),
 				$total
 			),
-			sprintf(
-				/* translators: %d: number of days. */
-				_n( '%d day', '%d days', $days, 'ai-site-connector' ),
-				$days
-			)
+			AI_Site_Connector_Admin_Page::format_local_time( $start ),
+			AI_Site_Connector_Admin_Page::format_local_time( $end )
 		);
 		// Rows are stored in UTC; show them in the site timezone like the Audit tab (R47UX-03).
 		$tz_line = sprintf(
@@ -468,7 +557,7 @@ class AI_Site_Connector_Audit_Digest {
 		$html  = '<div style="font-family: -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif; max-width: 640px; color: #1d2327;">';
 		$html .= '<h2 style="margin: 0 0 12px;">' . esc_html( $heading ) . '</h2>';
 		if ( $is_test ) {
-			$html .= '<p style="background: #fef7e0; padding: 8px 12px; border-radius: 4px; margin: 0 0 16px; font-size: 13px;">' . esc_html__( 'Test send — content reflects the last 7 days of audit events. The scheduled digest will use your configured cadence window.', 'ai-site-connector' ) . '</p>';
+			$html .= '<p style="background: #fef7e0; padding: 8px 12px; border-radius: 4px; margin: 0 0 16px; font-size: 13px;">' . esc_html__( 'Test send — content reflects the last 7 days of audit events. The scheduled digest covers the events since the last one sent.', 'ai-site-connector' ) . '</p>';
 		}
 		$html .= '<p style="color: #50575e; font-size: 13px; margin: 0 0 16px;">';
 		$html .= esc_html( $count_line . ' ' . $tz_line );

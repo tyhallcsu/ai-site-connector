@@ -34,6 +34,7 @@ asc_it(
 				asc_assert_same( ! $wiped, $exists, 'audit table scope for site ' . $site_id );
 				asc_assert_same( ! $wiped, null !== get_role( 'ai_site_operator' ), 'operator role scope for site ' . $site_id );
 				asc_assert_same( $wiped ? false : 'TEST_FAKE_KEY', get_option( 'ai_site_connector_webhook_secret' ), 'settings scope for site ' . $site_id );
+				asc_assert_same( $wiped, false === get_option( 'ai_site_connector_digest_window_end' ), 'digest window scope for site ' . $site_id );
 				asc_assert_same( $wiped ? false : 'TEST_FAKE_FLASH', get_transient( 'ai_site_connector_flash_' . $user_id ), 'flash transient scope for site ' . $site_id );
 				asc_assert_same( ! $wiped, false !== wp_next_scheduled( 'ai_site_connector_audit_log_prune' ), 'cron scope for site ' . $site_id );
 				foreach ( array(
@@ -82,6 +83,7 @@ asc_it(
 					AI_Site_Connector_Audit_Log::install_table();
 					delete_option( 'ai_site_connector_wipe_on_uninstall' );
 					asc_assert_same( true, update_option( 'ai_site_connector_webhook_secret', 'TEST_FAKE_KEY' ), 'seed webhook setting' );
+					asc_assert_same( true, update_option( 'ai_site_connector_digest_window_end', time(), false ), 'seed digest window end' );
 					asc_assert_same( true, update_option( 'asc_it_unrelated', 'TEST_FAKE_UNRELATED' ), 'seed unrelated setting' );
 					asc_assert_same( true, add_option( 'ai_site_connector_snapshot_TEST_FAKE_KEY', array( 'content' => 'TEST_FAKE_CONTENT' ), '', false ), 'seed snapshot row' );
 					asc_assert_same( true, add_option( 'ai_site_connector_dupscan_TEST_FAKE_KEY', array( 123 ), '', false ), 'seed scan row' );

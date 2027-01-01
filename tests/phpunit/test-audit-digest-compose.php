@@ -4,6 +4,8 @@
  * translates every visible string and shows times in the site timezone.
  * R48QA-01/R48UX-01: the subject date uses the site timezone too.
  * R48UX-02: the 'older events' notice pluralises on the omitted count.
+ * R62QA-01: the count line shows the real window, and a scheduled window
+ * starts where the last one ended.
  * R59UX-03: pack download links are Credentials, restored posts are not REST.
  *
  * @package AI_Site_Connector_Tests
@@ -15,6 +17,9 @@ use PHPUnit\Framework\TestCase;
 use WP_Mock;
 
 class AuditDigestComposeTest extends TestCase {
+
+	/** 2026-01-02 15:00:00 UTC, 08:00 in America/Denver. */
+	private const WINDOW_END = 1767366000;
 
 	protected function setUp(): void {
 		WP_Mock::setUp();
@@ -71,7 +76,7 @@ class AuditDigestComposeTest extends TestCase {
 		if ( PHP_VERSION_ID < 80100 ) {
 			$m->setAccessible( true );
 		}
-		return $m->invoke( null, $events, null === $window ? 7 * DAY_IN_SECONDS : $window, $is_test, null === $total ? count( $events ) : $total );
+		return $m->invoke( null, $events, self::WINDOW_END - ( null === $window ? 7 * DAY_IN_SECONDS : $window ), self::WINDOW_END, $is_test, null === $total ? count( $events ) : $total );
 	}
 
 	private function row( array $fields ) {
@@ -178,7 +183,7 @@ class AuditDigestComposeTest extends TestCase {
 		if ( PHP_VERSION_ID < 80100 ) {
 			$m->setAccessible( true );
 		}
-		$result = $m->invoke( null, DAY_IN_SECONDS, false );
+		$result = $m->invoke( null, self::WINDOW_END - DAY_IN_SECONDS, self::WINDOW_END, false );
 
 		$this->assertTrue( $result['sent'], (string) json_encode( $result ) );
 		$this->assertSame( array( 'T:AI Site Connector audit digest — Demo Site (LOCAL-Y-m-d)' ), $subjects, 'subject date must come from wp_date() in the site timezone, not gmdate()' );
@@ -201,25 +206,39 @@ class AuditDigestComposeTest extends TestCase {
 		$this->assertStringContainsString( '$omitted,' . "\n\t\t\t\t\t'ai-site-connector'", $src, '_n() must be keyed on the omitted count' );
 	}
 
-	public function test_count_line_pluralises_events_and_days_separately(): void {
-		$rows = array();
-		for ( $i = 0; $i < 5; $i++ ) {
-			$rows[] = $this->row( array( 'summary' => 's' . $i ) );
-		}
+	public function test_count_line_pluralises_events_and_shows_the_real_window(): void {
+		$rows = array( $this->row( array( 'summary' => 'a' ) ), $this->row( array( 'summary' => 'b' ) ) );
 
-		// Daily digest, several events (R56UX-01).
-		list( $html, $plain ) = $this->compose( $rows, false, null, DAY_IN_SECONDS );
-		$this->assertStringContainsString( 'T:5 events in the last 1 day.', $html );
-		$this->assertStringContainsString( 'T:5 events in the last 1 day.', $plain );
-		$this->assertStringNotContainsString( '1 days', $html );
+		// A daily digest that ran five hours late covers 29 hours, not "the last 1 day" (R62QA-01).
+		list( $html, $plain ) = $this->compose( $rows, false, null, 29 * HOUR_IN_SECONDS );
+		$this->assertStringContainsString( 'T:2 events from 2026-01-01 03:00 to 2026-01-02 08:00.', $html );
+		$this->assertStringContainsString( 'T:2 events from 2026-01-01 03:00 to 2026-01-02 08:00.', $plain );
 
-		// Weekly or test digest, one event.
-		list( $html ) = $this->compose( array( $rows[0] ), true, null, 7 * DAY_IN_SECONDS );
-		$this->assertStringContainsString( 'T:1 event in the last 7 days.', $html );
-		$this->assertStringNotContainsString( '7 day.', $html );
+		list( $html ) = $this->compose( array( $rows[0] ), true );
+		$this->assertStringContainsString( 'T:1 event from 2025-12-26 08:00 to 2026-01-02 08:00.', $html );
+	}
 
-		// Both plural.
-		list( $html ) = $this->compose( $rows, false, null, 7 * DAY_IN_SECONDS );
-		$this->assertStringContainsString( 'T:5 events in the last 7 days.', $html );
+	/**
+	 * R62QA-01.
+	 *
+	 * @dataProvider scheduled_windows
+	 */
+	public function test_scheduled_window_starts_where_the_last_one_ended( int $window_days, int $last_end, int $retention, int $expected ): void {
+		$this->assertSame(
+			$expected,
+			\AI_Site_Connector_Audit_Digest::scheduled_window_start( self::WINDOW_END, $window_days * DAY_IN_SECONDS, $last_end, $retention )
+		);
+	}
+
+	public static function scheduled_windows(): array {
+		$now = self::WINDOW_END;
+		return array(
+			'first run'                         => array( 1, 0, 90, $now - DAY_IN_SECONDS ),
+			'late run'                          => array( 1, $now - 29 * HOUR_IN_SECONDS, 90, $now - 29 * HOUR_IN_SECONDS ),
+			'early run'                         => array( 7, $now - HOUR_IN_SECONDS, 90, $now - HOUR_IN_SECONDS ),
+			'bounded by retention'              => array( 1, $now - 60 * DAY_IN_SECONDS, 30, $now - 30 * DAY_IN_SECONDS ),
+			'retention shorter than the window' => array( 7, $now - 20 * DAY_IN_SECONDS, 1, $now - 7 * DAY_IN_SECONDS ),
+			'end in the future'                 => array( 1, $now + 60, 90, $now - DAY_IN_SECONDS ),
+		);
 	}
 }

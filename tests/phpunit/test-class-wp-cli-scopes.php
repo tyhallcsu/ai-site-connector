@@ -223,4 +223,34 @@ class CliScopesTest extends TestCase {
 		}
 		return $cases;
 	}
+
+	/**
+	 * R61API-02: strtotime() reads a bare year as a time today, so the
+	 * password would expire the same day.
+	 *
+	 * @dataProvider provide_bad_expiries
+	 */
+	public function test_expiry_without_a_full_future_date_refuses_before_minting( string $value ): void {
+		$message = (string) self::run_command( 'generate_password', array( 'expires' => $value ) );
+		$this->assertStringStartsWith( '--expires must be a full future date', $message );
+		$this->assertStringContainsString( 'No Application Password was created.', $message );
+		$this->assertSame( array(), Service_Calls::$calls );
+	}
+
+	public static function provide_bad_expiries(): array {
+		return array(
+			// Any one year is in the past for part of the day; 2359 is future until 23:59.
+			'bare year'       => array( '2027' ),
+			'late bare year'  => array( '2359' ),
+			'year and month'  => array( '2099-01' ),
+			'impossible date' => array( '2099-02-31' ),
+			'past date'       => array( '2001-01-01' ),
+		);
+	}
+
+	public function test_expiry_with_a_full_date_is_stored_as_utc(): void {
+		$this->assertNull( self::run_command( 'generate_password', array( 'expires' => '2099-01-31T17:00:00-07:00', 'format' => 'json' ) ) );
+		$calls = Service_Calls::args_of( 'Application_Passwords::ensure_extras_saved' );
+		$this->assertSame( gmmktime( 0, 0, 0, 2, 1, 2099 ), $calls[0][2]['expires_at'] );
+	}
 }

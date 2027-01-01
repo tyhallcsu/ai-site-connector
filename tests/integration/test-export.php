@@ -274,6 +274,11 @@ asc_it(
 		asc_assert( $call['is_error'], 'MCP wp_recent_changes accepted a bad since' );
 		asc_assert( false !== strpos( wp_json_encode( $call['data'] ), 'since' ), 'MCP error does not name since' );
 
+		// R61API-02: strtotime() reads a bare year as 20:26 today.
+		$year = asc_it_rest( 'GET', '/export/recent-changes', array( 'since' => '2026' ) );
+		asc_assert_same( 400, $year->get_status(), 'REST bare year' );
+		asc_assert( asc_it_mcp_call( 'wp_recent_changes', array( 'since' => '2026' ) )['is_error'], 'MCP accepted a bare year' );
+
 		$ok = asc_it_rest( 'GET', '/export/recent-changes', array( 'since' => '2026-01-31T00:00:00Z' ) );
 		asc_assert_same( 200, $ok->get_status(), 'valid since still works' );
 	}

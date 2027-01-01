@@ -48,6 +48,14 @@ class AI_Site_Connector_Permissions {
 	const REST_COMMENT_PII_FIELDS = array( 'author_email', 'author_ip', 'author_user_agent', 'author_avatar_urls' );
 
 	/**
+	 * Fields of WooCommerce's product review schemas stripped for AI
+	 * clients (R61SEC-01): reviewer_email and the Gravatar
+	 * reviewer_avatar_urls (a hash of the email) in /wc/v3 and
+	 * /wc-analytics, and email in /wc/v1 and /wc/v2.
+	 */
+	const WC_REVIEW_PII_FIELDS = array( 'reviewer_email', 'reviewer_avatar_urls', 'email' );
+
+	/**
 	 * Fields of core's REST user schema stripped for AI clients from every
 	 * user but their own (R30SEC-01): the login name, email, real name,
 	 * nickname (which defaults to the login name), registration date and
@@ -124,6 +132,11 @@ class AI_Site_Connector_Permissions {
 		// every comment core prepares, and not matchable through search.
 		add_filter( 'rest_prepare_comment', array( __CLASS__, 'strip_comment_pii' ), PHP_INT_MAX, 3 );
 		add_filter( 'rest_comment_query', array( __CLASS__, 'restrict_core_comment_search' ), 10, 2 );
+		// WooCommerce product reviews are comments too, which its own
+		// routes return with the reviewer's email and search by it
+		// (R61SEC-01).
+		add_filter( 'woocommerce_rest_prepare_product_review', array( __CLASS__, 'strip_wc_review_pii' ), PHP_INT_MAX, 1 );
+		add_filter( 'woocommerce_rest_product_review_query', array( __CLASS__, 'restrict_core_comment_search' ), PHP_INT_MAX, 2 );
 		// The same fields leave XML-RPC wp.getComment / wp.getComments,
 		// where an AI credential signs in too (R28QA-01, R28SEC-01).
 		add_filter( 'xmlrpc_prepare_comment', array( __CLASS__, 'strip_xmlrpc_comment_pii' ), PHP_INT_MAX, 2 );
@@ -2472,17 +2485,43 @@ class AI_Site_Connector_Permissions {
 	 */
 	public static function strip_comment_pii( $response, $comment = null, $request = null ) {
 		unset( $comment, $request );
+		return self::strip_response_fields( $response, self::REST_COMMENT_PII_FIELDS );
+	}
+
+	/**
+	 * woocommerce_rest_prepare_product_review filter (R61SEC-01): the
+	 * WooCommerce side of strip_comment_pii(). Its product review routes
+	 * (/wc/v1 to v3 and /wc-analytics) need only moderate_comments to read
+	 * and return the reviewer's email in every context; all of them, batch
+	 * and write responses included, prepare a review through this filter.
+	 *
+	 * @param mixed $response WP_REST_Response (filter input, so unchecked).
+	 * @return mixed The response, without the reviewer's personal data for an AI client.
+	 */
+	public static function strip_wc_review_pii( $response ) {
+		return self::strip_response_fields( $response, self::WC_REVIEW_PII_FIELDS );
+	}
+
+	/**
+	 * Drop top-level fields from a REST response for an AI client
+	 * (is_ai_request()).
+	 *
+	 * @param mixed    $response WP_REST_Response (filter input, so unchecked).
+	 * @param string[] $fields   Field names to drop.
+	 * @return mixed The response, unchanged for any other caller.
+	 */
+	private static function strip_response_fields( $response, array $fields ) {
 		if ( ! ( $response instanceof WP_HTTP_Response ) ) {
 			return $response;
 		}
 		$data = $response->get_data();
-		if ( ! is_array( $data ) || array() === array_intersect_key( $data, array_flip( self::REST_COMMENT_PII_FIELDS ) ) ) {
+		if ( ! is_array( $data ) || array() === array_intersect_key( $data, array_flip( $fields ) ) ) {
 			return $response;
 		}
 		if ( ! self::is_ai_request() ) {
 			return $response;
 		}
-		foreach ( self::REST_COMMENT_PII_FIELDS as $field ) {
+		foreach ( $fields as $field ) {
 			unset( $data[ $field ] );
 		}
 		$response->set_data( $data );
@@ -2519,7 +2558,10 @@ class AI_Site_Connector_Permissions {
 	 * Refuse an AI client (is_ai_request()) the author_email filter of
 	 * GET /wp/v2/comments (R27SEC-01): core matches it exactly, so the
 	 * result count would confirm whether an email address commented,
-	 * which strip_comment_pii() keeps out of every response.
+	 * which strip_comment_pii() keeps out of every response. The same for
+	 * the reviewer_email filter of WooCommerce's review list,
+	 * GET /wc/v3/products/reviews and its /wc-analytics copy (R61SEC-01);
+	 * the per-product lists of /wc/v1 and /wc/v2 take no such filter.
 	 *
 	 * @param string $route  REST route.
 	 * @param string $method HTTP method.
@@ -2527,9 +2569,17 @@ class AI_Site_Connector_Permissions {
 	 * @return WP_Error|null
 	 */
 	public static function require_no_comment_pii_query( $route, $method, $params = array() ) {
-		if ( ! in_array( strtoupper( (string) $method ), array( 'GET', 'HEAD' ), true )
-			|| 1 !== preg_match( '#^/wp/v2/comments/?$#i', (string) $route )
-			|| ! isset( $params['author_email'] ) || '' === $params['author_email'] || array() === $params['author_email'] ) {
+		if ( ! in_array( strtoupper( (string) $method ), array( 'GET', 'HEAD' ), true ) ) {
+			return null;
+		}
+		if ( 1 === preg_match( '#^/wp/v2/comments/?$#i', (string) $route ) ) {
+			$param = 'author_email';
+		} elseif ( 1 === preg_match( '#^/wc(?:/v\d+|-analytics)/products/reviews/?$#i', (string) $route ) ) {
+			$param = 'reviewer_email';
+		} else {
+			return null;
+		}
+		if ( ! isset( $params[ $param ] ) || '' === $params[ $param ] || array() === $params[ $param ] ) {
 			return null;
 		}
 		if ( ! self::is_ai_request() ) {
@@ -3088,7 +3138,9 @@ class AI_Site_Connector_Permissions {
 	}
 
 	/**
-	 * rest_comment_query filter (R27SEC-01): core's comment search also
+	 * rest_comment_query filter (R27SEC-01), and WooCommerce's
+	 * woocommerce_rest_product_review_query, whose arguments go to
+	 * WP_Comment_Query too (R61SEC-01): core's comment search also
 	 * matches the author email, URL and IP, so for an AI client the hit
 	 * count would confirm an email or IP it never sees. Tag the query so
 	 * the wp_list_comments tool's comments_clauses restriction (R5SEC-15)

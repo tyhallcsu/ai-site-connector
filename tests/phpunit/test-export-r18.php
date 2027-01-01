@@ -4,6 +4,8 @@
  * the content inventory allowlist with the same 404 as an unknown id.
  * R18API-01: recent-changes rejects an unparseable since with a 400
  * instead of dropping the filter and echoing it back.
+ * R61API-02: a since or modified_after/before without a full date, such as
+ * a bare year strtotime() reads as a time today, is a 400 too.
  *
  * Runs in separate processes: mocking get_field_objects() defines it,
  * which would make ACF look active to every later test.
@@ -92,7 +94,57 @@ class ExportR18Test extends TestCase {
 		$this->assertSame( 12, $res['post_id'] );
 	}
 
-	public function test_recent_changes_rejects_unparseable_since(): void {
+	/** @dataProvider provide_bad_dates */
+	public function test_recent_changes_rejects_unparseable_since( string $since ): void {
+		self::mock_service_args();
+		WP_Mock::userFunction( 'get_posts' )->never();
+		$res = \AI_Site_Connector_Export::recent_changes( array( 'since' => $since ) );
+		$this->assertInstanceOf( \WP_Error::class, $res );
+		$this->assertSame( 'rest_invalid_param', $res->get_error_code() );
+		$data = $res->get_error_data();
+		$this->assertSame( 400, $data['status'] );
+		$this->assertSame( 'since', $data['param'] );
+	}
+
+	/** @dataProvider provide_bad_dates */
+	public function test_inventory_rejects_a_date_without_year_month_and_day( string $value ): void {
+		self::mock_service_args();
+		WP_Mock::userFunction( 'get_post_stati' )->andReturn( array( 'publish' => 'publish' ) );
+		foreach ( array( 'modified_after', 'modified_before' ) as $param ) {
+			$res = \AI_Site_Connector_Content_Inventory::query( array( $param => $value ) );
+			$this->assertInstanceOf( \WP_Error::class, $res );
+			$this->assertSame( array( 'status' => 400, 'param' => $param ), $res->get_error_data() );
+		}
+	}
+
+	public static function provide_bad_dates(): array {
+		return array(
+			'words'           => array( 'not-a-date-xyz' ),
+			'bare year'       => array( '2026' ),
+			'year and month'  => array( '2026-01' ),
+			'time only'       => array( '20:26' ),
+			'audit shorthand' => array( '24h' ),
+			'impossible date' => array( '2026-02-31' ),
+			'trailing year'   => array( '2026-01-31 2026' ),
+		);
+	}
+
+	/** @dataProvider provide_full_dates */
+	public function test_full_dates_parse_to_utc( string $value, string $expected ): void {
+		$this->assertSame( $expected, \AI_Site_Connector_Content_Inventory::parse_full_date( $value ) );
+	}
+
+	public static function provide_full_dates(): array {
+		return array(
+			'date'   => array( ' 2026-01-31 ', '2026-01-31 00:00:00' ),
+			'mysql'  => array( '2026-01-31 14:05:06', '2026-01-31 14:05:06' ),
+			'zulu'   => array( '2026-01-31T14:05:06Z', '2026-01-31 14:05:06' ),
+			'offset' => array( '2026-01-31T14:05:06-07:00', '2026-01-31 21:05:06' ),
+			'millis' => array( '2026-01-31T14:05:06.000Z', '2026-01-31 14:05:06' ),
+		);
+	}
+
+	private static function mock_service_args(): void {
 		WP_Mock::userFunction( 'get_post_types' )->andReturn(
 			array(
 				'post' => 'post',
@@ -105,12 +157,5 @@ class ExportR18Test extends TestCase {
 			}
 		);
 		WP_Mock::userFunction( 'sanitize_key' )->andReturnArg( 0 );
-		WP_Mock::userFunction( 'get_posts' )->never();
-		$res = \AI_Site_Connector_Export::recent_changes( array( 'since' => 'not-a-date-xyz' ) );
-		$this->assertInstanceOf( \WP_Error::class, $res );
-		$this->assertSame( 'rest_invalid_param', $res->get_error_code() );
-		$data = $res->get_error_data();
-		$this->assertSame( 400, $data['status'] );
-		$this->assertSame( 'since', $data['param'] );
 	}
 }

@@ -8,7 +8,9 @@
  * Gravatar author_avatar_urls, a hash of the email (R29SEC-01). XML-RPC
  * wp.getComment / wp.getComments, signed in through core's real
  * Application Password path, drop author_email and author_ip for an AI
- * credential only (R29QA-01, covers R28QA-01 and R28SEC-01).
+ * credential only (R29QA-01, covers R28QA-01 and R28SEC-01). WooCommerce
+ * is not installed here, so its review filters are applied directly, with
+ * the arguments its wc/v3 controller passes (R61SEC-01).
  *
  * @package AI_Site_Connector_Tests
  */
@@ -167,6 +169,85 @@ asc_it(
 			if ( isset( $uuid ) ) {
 				WP_Application_Passwords::delete_application_password( $editor, $uuid );
 			}
+			asc_it_delete_user( $editor );
+		}
+	}
+);
+
+asc_it(
+	'core comments PII: WooCommerce product review filters hide the reviewer email from AI credentials only (R61SEC-01)',
+	function () {
+		$editor = asc_it_user( 'editor' );
+		$post   = asc_it_post();
+		$email  = 'pii-asc-it-rv-' . wp_generate_password( 6, false, false ) . '@example.test';
+		$review = wp_insert_comment(
+			array(
+				'comment_post_ID'      => $post,
+				'comment_author'       => 'ASC IT Reviewer',
+				'comment_author_email' => $email,
+				'comment_content'      => 'A sturdy product.',
+				'comment_type'         => 'review',
+				'comment_approved'     => 1,
+			)
+		);
+		$search = static function ( $needle ) use ( $post ) {
+			$args         = apply_filters(
+				'woocommerce_rest_product_review_query',
+				array(
+					'author_email'  => '',
+					'search'        => $needle,
+					'post__in'      => array( $post ),
+					'number'        => 10,
+					'no_found_rows' => false,
+				),
+				new WP_REST_Request( 'GET', '/wc/v3/products/reviews' )
+			);
+			$args['type'] = 'review';
+			$query        = new WP_Comment_Query();
+			$rows         = $query->query( $args );
+			return array( array_map( 'intval', wp_list_pluck( $rows, 'comment_ID' ) ), (int) $query->found_comments );
+		};
+		$prepare = static function () use ( $review, $email ) {
+			$data = array(
+				'id'                   => $review,
+				'reviewer'             => 'ASC IT Reviewer',
+				'reviewer_email'       => $email,
+				'reviewer_avatar_urls' => array( '24' => 'https://secure.gravatar.com/avatar/' . md5( $email ) ),
+			);
+			return apply_filters( 'woocommerce_rest_prepare_product_review', new WP_REST_Response( $data ), get_comment( $review ), new WP_REST_Request( 'GET', '/wc/v3/products/reviews' ) )->get_data();
+		};
+		AI_Site_Connector_App_Password_Resolver::reset_cache();
+		try {
+			asc_assert( is_int( $review ) && $review > 0, 'could not create review fixture' );
+			asc_it_as_user(
+				$editor,
+				static function () use ( $editor, $review, $email, $search, $prepare ) {
+					asc_assert_same( array( array( $review ), 1 ), $search( $email ), 'cookie search finds the email' );
+					asc_assert_same( $email, $prepare()['reviewer_email'], 'cookie session sees the email' );
+
+					AI_Site_Connector_App_Password_Resolver::capture_uuid(
+						get_userdata( $editor ),
+						array(
+							'uuid'   => 'asc-it-fake-review-uuid',
+							'app_id' => AI_Site_Connector_Permissions::PLUGIN_APP_ID,
+						)
+					);
+					asc_assert_same( array( array(), 0 ), $search( $email ), 'AI search for the email matches nothing, also after a cached cookie search' );
+					asc_assert_same( array( array( $review ), 1 ), $search( 'sturdy' ), 'AI search on the review text still matches' );
+					asc_assert_same(
+						array(
+							'id'       => $review,
+							'reviewer' => 'ASC IT Reviewer',
+						),
+						$prepare(),
+						'AI credential gets no email or avatar hash'
+					);
+				}
+			);
+		} finally {
+			AI_Site_Connector_App_Password_Resolver::reset_cache();
+			wp_delete_comment( $review, true );
+			wp_delete_post( $post, true );
 			asc_it_delete_user( $editor );
 		}
 	}

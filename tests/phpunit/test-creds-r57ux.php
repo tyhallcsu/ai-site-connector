@@ -4,7 +4,8 @@
  * Password, and a repeat never replaces the notice with the first secret.
  * R58UX-01: the same for Rotate. R59UX-01: no other Generate, Rotate or
  * notice replaces an unread new password. R58UX-04: a skipped pre-flight check is
- * not audited as failed.
+ * not audited as failed. R60UX-02: the translated pre-flight hint stays out
+ * of the audit log.
  *
  * @package AI_Site_Connector_Tests
  */
@@ -317,7 +318,7 @@ class CredsR57uxTest extends TestCase {
 	/**
 	 * @dataProvider preflight_actions
 	 */
-	public function test_preflight_audit_action_matches_its_status( bool $skip, string $action ): void {
+	public function test_preflight_audit_action_matches_its_status( $response, string $action, string $message, string $hint ): void {
 		require_once dirname( __DIR__, 2 ) . '/includes/class-diagnostics.php';
 		\AI_Site_Connector_Audit_Log::$recorded = array();
 		foreach ( array( 'home_url', 'rest_url' ) as $fn ) {
@@ -327,16 +328,21 @@ class CredsR57uxTest extends TestCase {
 		WP_Mock::userFunction( 'get_bloginfo' )->andReturn( 'Example' );
 		WP_Mock::userFunction( 'wp_parse_url' )->andReturn( 'example.com' );
 		WP_Mock::userFunction( 'get_userdata' )->andReturn( (object) array( 'ID' => 9, 'user_login' => 'ai-agent' ) );
-		WP_Mock::userFunction( 'wp_remote_get' )->andReturn( new \WP_Error( 'http_request_failed', 'TEST_FAKE_FAILURE' ) );
-		WP_Mock::onFilter( 'ai_site_connector_skip_preflight' )->withAnyArgs()->reply( $skip );
-		\AI_Site_Connector_Admin_App_Passwords::connection_pack_extras( 9, array( 'password' => 'TEST_FAKE_PASSWORD' ) );
+		WP_Mock::userFunction( 'wp_remote_get' )->andReturn( $response );
+		WP_Mock::userFunction( 'wp_remote_retrieve_response_code' )->andReturn( 200 );
+		WP_Mock::onFilter( 'ai_site_connector_skip_preflight' )->withAnyArgs()->reply( null === $response );
+		$extras = \AI_Site_Connector_Admin_App_Passwords::connection_pack_extras( 9, array( 'password' => 'TEST_FAKE_PASSWORD' ) );
 		$this->assertSame( array( $action ), array_column( \AI_Site_Connector_Audit_Log::$recorded, 0 ) );
+		// R60UX-02: status and code only; the hint is for the notice.
+		$this->assertSame( $message, \AI_Site_Connector_Audit_Log::$recorded[0][1]['message'] );
+		$this->assertStringContainsString( $hint, $extras['preflight']['hint'] );
 	}
 
 	public static function preflight_actions(): array {
 		return array(
-			'skipped by the filter' => array( true, 'pre_flight_skipped' ),
-			'failed'                => array( false, 'pre_flight_failed' ),
+			'skipped by the filter' => array( null, 'pre_flight_skipped', 'Pre-flight skipped (code filter).', 'Pre-flight check skipped' ),
+			'failed'                => array( new \WP_Error( 'http_request_failed', 'TEST_FAKE_FAILURE' ), 'pre_flight_failed', 'Pre-flight fail (code http_request_failed).', 'TEST_FAKE_FAILURE' ),
+			'passed'                => array( array(), 'pre_flight_passed', 'Pre-flight pass (code 200).', 'accepts the Application Password' ),
 		);
 	}
 }

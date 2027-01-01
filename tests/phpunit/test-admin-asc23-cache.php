@@ -13,6 +13,9 @@
  * R23UX-03: the card and the purge report name the wp-config.php constants
  * that turn on Cloudflare purging instead of non-existent plugin options.
  *
+ * R61UX-04: every other purge warning is shown as a translated admin sentence
+ * chosen by its code, without REST parameters.
+ *
  * @package AI_Site_Connector_Tests
  */
 
@@ -101,9 +104,13 @@ class AdminAsc23CacheTest extends TestCase {
 				'purged'   => array( 'object_cache_runtime' ),
 				'skipped'  => array(),
 				'warnings' => array( \AI_Site_Connector_Cache::OBJECT_RUNTIME_WARNING, 'wp_rocket: purge failed; check the cache provider logs.' ),
+				'warning_details' => array(
+					array( 'code' => 'object_cache_runtime_only', 'args' => array() ),
+					array( 'code' => 'layer_failed', 'args' => array( 'wp_rocket' ) ),
+				),
 			)
 		);
-		$this->assertSame( array( 'wp_rocket: purge failed; check the cache provider logs.' ), $report['warnings'], 'real warnings must stay warnings' );
+		$this->assertSame( array( 'wp_rocket: the purge failed. Check the logs of that cache plugin or host.' ), $report['warnings'], 'real warnings must stay warnings' );
 		$this->assertCount( 1, $report['notes'] );
 		$this->assertStringContainsString( 'only the runtime object cache was cleared', $report['notes'][0] );
 		$this->assertStringNotContainsString( 'object_global', $report['notes'][0] );
@@ -114,6 +121,7 @@ class AdminAsc23CacheTest extends TestCase {
 				'purged'   => array(),
 				'skipped'  => array( 'object_cache' ),
 				'warnings' => array( \AI_Site_Connector_Cache::OBJECT_PRESERVED_WARNING ),
+				'warning_details' => array( array( 'code' => 'object_cache_preserved', 'args' => array() ) ),
 			)
 		);
 		$this->assertSame( array(), $preserved['warnings'], 'the admin cannot act on object_global, so it is not a warning' );
@@ -165,9 +173,59 @@ class AdminAsc23CacheTest extends TestCase {
 				'purged'   => array(),
 				'skipped'  => array( 'cloudflare' ),
 				'warnings' => array( 'Cloudflare purge rejected (HTTP 403): []' ),
+				'warning_details' => array( array( 'code' => 'cloudflare_rejected', 'args' => array( 403, '[]' ) ) ),
 			)
 		);
 		$this->assertSame( array(), $report['notes'], 'a configured Cloudflare that failed must not be told to configure itself' );
-		$this->assertSame( array( 'Cloudflare purge rejected (HTTP 403): []' ), $report['warnings'] );
+		$this->assertSame( array( 'Cloudflare refused the purge (HTTP 403): []' ), $report['warnings'] );
+	}
+
+	/**
+	 * @dataProvider admin_warnings
+	 */
+	public function test_admin_report_translates_each_warning_r61ux04( string $code, array $args, string $expected ): void {
+		WP_Mock::userFunction( '__', array( 'return' => static function ( $text ) {
+			return '[t] ' . $text;
+		} ) );
+		$report = \AI_Site_Connector_Cache::admin_report(
+			array(
+				'success'         => true,
+				'purged'          => array(),
+				'skipped'         => array(),
+				'warnings'        => array( 'English text with object_global=true.' ),
+				'warning_details' => array( array( 'code' => $code, 'args' => $args ) ),
+			)
+		);
+		$this->assertSame( array( '[t] ' . $expected ), $report['warnings'] );
+		$this->assertArrayNotHasKey( 'warning_details', $report );
+	}
+
+	public static function admin_warnings(): array {
+		return array(
+			array( 'object_cache_failed', array(), 'The object cache could not be cleared. Clear it from your host or object-cache plugin.' ),
+			array( 'object_cache_runtime_failed', array(), 'The runtime object cache could not be cleared. Check your object-cache plugin.' ),
+			array( 'litespeed_no_page_api', array(), 'LiteSpeed Cache was not purged: the installed version cannot clear only its page cache. Purge it from the LiteSpeed Cache plugin, or update that plugin and try again.' ),
+			array( 'elementor_failed', array( 'Synthetic 100% failure.' ), 'The Elementor file cache could not be cleared: Synthetic 100% failure.' ),
+			array( 'layer_failed', array( 'breeze' ), 'breeze: the purge failed. Check the logs of that cache plugin or host.' ),
+			array( 'cloudflare_http_error', array( 'Synthetic timeout.' ), 'Cloudflare could not be reached, so its cache was not purged: Synthetic timeout.' ),
+			array( 'cloudflare_rejected', array( 403, 'Synthetic rejection' ), 'Cloudflare refused the purge (HTTP 403): Synthetic rejection' ),
+		);
+	}
+
+	/** Every code purge() can emit has admin wording. */
+	public function test_every_purge_warning_has_a_code_with_admin_wording_r61ux04(): void {
+		$src = self::source( 'includes/class-cache.php' );
+		$this->assertSame( 1, substr_count( $src, "\$report['warnings'][]" ), 'a warning is added without a code; use warn()' );
+		preg_match_all( "/self::warn\\( \\\$report, '([a-z_]+)'|'code'\s+=> '([a-z_]+)'/", $src, $m );
+		$codes = array_filter( array_merge( $m[1], $m[2] ) );
+		$this->assertGreaterThanOrEqual( 9, count( $codes ) );
+		foreach ( $codes as $code ) {
+			$this->assertMatchesRegularExpression( "/case '$code':|'$code' === \\\$code/", $src, "no admin wording for $code" );
+		}
+	}
+
+	public function test_unknown_warning_is_kept_r61ux04(): void {
+		$report = \AI_Site_Connector_Cache::admin_report( array( 'success' => true, 'purged' => array(), 'skipped' => array(), 'warnings' => array( 'Something else.' ) ) );
+		$this->assertSame( array( 'Something else.' ), $report['warnings'] );
 	}
 }

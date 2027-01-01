@@ -90,6 +90,7 @@ class CacheCloudflareTest extends TestCase {
 		$this->assertSame( array(), $result['purged'] );
 		$this->assertContains( 'cloudflare', $result['skipped'] );
 		$this->assertSame( array( 'Cloudflare purge HTTP error: Synthetic network failure.' ), $result['warnings'] );
+		$this->assertSame( array( array( 'code' => 'cloudflare_http_error', 'args' => array( 'Synthetic network failure.' ) ) ), $result['warning_details'] );
 	}
 
 	public function test_api_rejection_is_reported_as_skipped(): void {
@@ -102,5 +103,7 @@ class CacheCloudflareTest extends TestCase {
 		$this->assertContains( 'cloudflare', $result['skipped'] );
 		$this->assertStringContainsString( 'HTTP 403', $result['warnings'][0] );
 		$this->assertStringContainsString( 'Synthetic rejection', $result['warnings'][0] );
+		$this->assertSame( 'cloudflare_rejected', $result['warning_details'][0]['code'] );
+		$this->assertSame( array( 403, '[{"code":10000,"message":"Synthetic rejection"}]' ), $result['warning_details'][0]['args'] );
 	}
 }

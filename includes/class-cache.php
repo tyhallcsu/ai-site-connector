@@ -6,7 +6,8 @@
  * each layer is feature-detected before invocation so a site with WP
  * Rocket but no LiteSpeed runs only Rocket's flush.
  *
- * Returns a structured report ({ success, purged[], skipped[], warnings[] })
+ * Returns a structured report ({ success, purged[], skipped[], warnings[],
+ * warning_details[] })
  * so callers can present the result without guessing.
  *
  * @package AI_Site_Connector
@@ -125,7 +126,9 @@ class AI_Site_Connector_Cache {
 	 *     @type bool $wp_engine Try WP Engine page cache (default true).
 	 *     @type bool $cloudflare Try Cloudflare (default true — but only fires when zone/token configured).
 	 * }
-	 * @return array { success, purged, skipped, warnings }
+	 * @return array { success, purged, skipped, warnings, warning_details }. warnings are
+	 *               English text; warning_details[ n ] is the stable { code, args } of
+	 *               warnings[ n ], for callers that word it themselves (R61UX-04).
 	 */
 	public static function purge( $opts = array() ) {
 		$opts = wp_parse_args(
@@ -148,10 +151,11 @@ class AI_Site_Connector_Cache {
 		);
 
 		$report = array(
-			'success'  => true,
-			'purged'   => array(),
-			'skipped'  => array(),
-			'warnings' => array(),
+			'success'         => true,
+			'purged'          => array(),
+			'skipped'         => array(),
+			'warnings'        => array(),
+			'warning_details' => array(),
 		);
 
 		$cooldown_until = self::cooldown_to_keep( $opts );
@@ -165,15 +169,15 @@ class AI_Site_Connector_Cache {
 				// Core polyfills may flush everything: the feature check is essential.
 				$layer = 'object_cache_runtime';
 				$ok    = wp_cache_flush_runtime();
-				$report['warnings'][] = self::OBJECT_RUNTIME_WARNING;
+				self::warn( $report, 'object_cache_runtime_only', self::OBJECT_RUNTIME_WARNING );
 			} else {
-				$report['warnings'][] = self::OBJECT_PRESERVED_WARNING;
+				self::warn( $report, 'object_cache_preserved', self::OBJECT_PRESERVED_WARNING );
 			}
 			$report[ $ok ? 'purged' : 'skipped' ][] = $layer;
 			if ( ! $ok && empty( $report['warnings'] ) ) {
-				$report['warnings'][] = 'Object cache flush returned false.';
+				self::warn( $report, 'object_cache_failed', 'Object cache flush returned false.' );
 			} elseif ( ! $ok && 'object_cache_runtime' === $layer ) {
-				$report['warnings'][] = 'Runtime object cache flush returned false.';
+				self::warn( $report, 'object_cache_runtime_failed', 'Runtime object cache flush returned false.' );
 			}
 		} else {
 			$report['skipped'][] = 'object_cache';
@@ -205,7 +209,7 @@ class AI_Site_Connector_Cache {
 				}
 			}
 			if ( ! is_callable( $callback ) && ( class_exists( 'LiteSpeed_Cache_API' ) || false !== has_action( 'litespeed_purge_all' ) ) ) {
-				$report['warnings'][] = 'LiteSpeed purge skipped: this version has no safe page-cache API. A broad purge requires object=true and object_global=true.';
+				self::warn( $report, 'litespeed_no_page_api', 'LiteSpeed purge skipped: this version has no safe page-cache API. A broad purge requires object=true and object_global=true.' );
 			}
 			self::purge_adapter( 'litespeed', $callback, array(), $report );
 		}
@@ -231,7 +235,7 @@ class AI_Site_Connector_Cache {
 						$done = true;
 					}
 				} catch ( \Throwable $e ) {
-					$report['warnings'][] = 'Elementor file cache clear threw: ' . $e->getMessage();
+					self::warn( $report, 'elementor_failed', 'Elementor file cache clear threw: ' . $e->getMessage(), array( $e->getMessage() ) );
 				}
 			}
 			$report[ $done ? 'purged' : 'skipped' ][] = 'elementor';
@@ -287,7 +291,7 @@ class AI_Site_Connector_Cache {
 				$report['purged'][] = 'cloudflare';
 			} else {
 				$report['skipped'][] = 'cloudflare';
-				$report['warnings'][] = $cf;
+				self::warn( $report, $cf['code'], $cf['message'], $cf['args'] );
 			}
 		}
 
@@ -306,11 +310,28 @@ class AI_Site_Connector_Cache {
 					count( $report['skipped'] ),
 					count( $report['warnings'] )
 				),
-				'meta'    => $report,
+				// The codes only repeat the warnings.
+				'meta'    => array_diff_key( $report, array( 'warning_details' => true ) ),
 			)
 		);
 
 		return $report;
+	}
+
+	/**
+	 * Add a warning to a purge() report: English text plus its code (R61UX-04).
+	 *
+	 * @param array  $report  purge() report.
+	 * @param string $code    Stable code; admin_warning() words it for wp-admin.
+	 * @param string $message English text for REST, MCP, WP-CLI and the audit log.
+	 * @param array  $args    Values the message contains, in order.
+	 */
+	private static function warn( array &$report, $code, $message, array $args = array() ) {
+		$report['warnings'][]        = $message;
+		$report['warning_details'][] = array(
+			'code' => $code,
+			'args' => $args,
+		);
 	}
 
 	/**
@@ -333,9 +354,9 @@ class AI_Site_Connector_Cache {
 			$report['purged'][] = $layer;
 		} catch ( \Throwable $e ) {
 			// Third-party exception messages may contain credentials or paths.
-			$report['success']    = false;
-			$report['skipped'][]  = $layer;
-			$report['warnings'][] = $layer . ': purge failed; check the cache provider logs.';
+			$report['success']   = false;
+			$report['skipped'][] = $layer;
+			self::warn( $report, 'layer_failed', $layer . ': purge failed; check the cache provider logs.', array( $layer ) );
 		}
 	}
 
@@ -365,41 +386,77 @@ class AI_Site_Connector_Cache {
 	}
 
 	/**
-	 * Reword a purge() report for the admin button (R23UX-02, R23UX-03).
+	 * Reword a purge() report for the admin button (R23UX-02, R23UX-03, R61UX-04).
 	 *
 	 * The button cannot set object_global, so the REST advice about it is
 	 * not actionable there: the object-cache warnings become neutral notes
 	 * in admin words, and an unconfigured Cloudflare gets a note naming the
-	 * wp-config.php constants. Other warnings are kept as they are.
+	 * wp-config.php constants. Every other warning is replaced by a
+	 * translated sentence chosen by its code.
 	 *
 	 * @param array $report purge() result.
-	 * @return array Same report plus a notes list.
+	 * @return array Same report plus a notes list, without warning_details.
 	 */
 	public static function admin_report( array $report ) {
 		$notes    = array();
 		$warnings = array();
-		foreach ( (array) $report['warnings'] as $warning ) {
-			if ( self::OBJECT_RUNTIME_WARNING === $warning ) {
+		foreach ( (array) $report['warnings'] as $i => $warning ) {
+			$code = (string) ( $report['warning_details'][ $i ]['code'] ?? '' );
+			if ( 'object_cache_runtime_only' === $code ) {
 				$notes[] = __( 'A persistent object cache (such as Redis or Memcached) is in use, so only the runtime object cache was cleared. Its stored entries were kept because other sites may share that cache; flush it from your host or object-cache plugin if you need to.', 'ai-site-connector' );
-			} elseif ( self::OBJECT_PRESERVED_WARNING === $warning ) {
+			} elseif ( 'object_cache_preserved' === $code ) {
 				$notes[] = __( 'A persistent object cache (such as Redis or Memcached) is in use and this WordPress version cannot clear only its runtime part, so the object cache was left as is. Flush it from your host or object-cache plugin if you need to.', 'ai-site-connector' );
 			} else {
-				$warnings[] = $warning;
+				$text       = self::admin_warning( $code, (array) ( $report['warning_details'][ $i ]['args'] ?? array() ) );
+				$warnings[] = '' !== $text ? $text : $warning;
 			}
 		}
 		if ( in_array( 'cloudflare', (array) $report['skipped'], true ) && ! self::cloudflare_configured() ) {
 			$notes[] = AI_Site_Connector_Admin_Diagnostics::cloudflare_setup_message();
 		}
+		unset( $report['warning_details'] );
 		$report['warnings'] = $warnings;
 		$report['notes']    = $notes;
 		return $report;
 	}
 
 	/**
+	 * Translated wp-admin sentence for a purge() warning code (R61UX-04).
+	 *
+	 * @param string $code Code from warning_details.
+	 * @param array  $args Its arguments.
+	 * @return string '' for an unknown code.
+	 */
+	private static function admin_warning( $code, array $args ) {
+		$first = (string) ( $args[0] ?? '' );
+		switch ( $code ) {
+			case 'object_cache_failed':
+				return __( 'The object cache could not be cleared. Clear it from your host or object-cache plugin.', 'ai-site-connector' );
+			case 'object_cache_runtime_failed':
+				return __( 'The runtime object cache could not be cleared. Check your object-cache plugin.', 'ai-site-connector' );
+			case 'litespeed_no_page_api':
+				return __( 'LiteSpeed Cache was not purged: the installed version cannot clear only its page cache. Purge it from the LiteSpeed Cache plugin, or update that plugin and try again.', 'ai-site-connector' );
+			case 'elementor_failed':
+				/* translators: %s: error message from Elementor. */
+				return sprintf( __( 'The Elementor file cache could not be cleared: %s', 'ai-site-connector' ), $first );
+			case 'layer_failed':
+				/* translators: %s: cache layer name as listed in the report, e.g. wp_rocket. */
+				return sprintf( __( '%s: the purge failed. Check the logs of that cache plugin or host.', 'ai-site-connector' ), $first );
+			case 'cloudflare_http_error':
+				/* translators: %s: connection error message. */
+				return sprintf( __( 'Cloudflare could not be reached, so its cache was not purged: %s', 'ai-site-connector' ), $first );
+			case 'cloudflare_rejected':
+				/* translators: 1: HTTP status code, 2: error details from Cloudflare. */
+				return sprintf( __( 'Cloudflare refused the purge (HTTP %1$d): %2$s', 'ai-site-connector' ), (int) $first, (string) ( $args[1] ?? '' ) );
+		}
+		return '';
+	}
+
+	/**
 	 * Best-effort Cloudflare zone purge. Returns:
 	 *  - null  → no token/zone configured; caller should skip
 	 *  - true  → purge accepted by CF API
-	 *  - string warning → token/zone present but API said no
+	 *  - array { code, args, message } → token/zone present but API said no; see warn()
 	 *
 	 * Both the API token and the zone ID can be supplied via wp-config.php
 	 * constants (`AI_SITE_CONNECTOR_CLOUDFLARE_TOKEN`,
@@ -426,7 +483,11 @@ class AI_Site_Connector_Cache {
 		);
 
 		if ( is_wp_error( $res ) ) {
-			return 'Cloudflare purge HTTP error: ' . $res->get_error_message();
+			return array(
+				'code'    => 'cloudflare_http_error',
+				'args'    => array( $res->get_error_message() ),
+				'message' => 'Cloudflare purge HTTP error: ' . $res->get_error_message(),
+			);
 		}
 		$code = wp_remote_retrieve_response_code( $res );
 		if ( $code >= 200 && $code < 300 ) {
@@ -437,7 +498,11 @@ class AI_Site_Connector_Cache {
 		$msg = is_array( $decoded ) && ! empty( $decoded['errors'] )
 			? wp_json_encode( $decoded['errors'] )
 			: substr( (string) $body, 0, 200 );
-		return sprintf( 'Cloudflare purge rejected (HTTP %d): %s', (int) $code, $msg );
+		return array(
+			'code'    => 'cloudflare_rejected',
+			'args'    => array( (int) $code, $msg ),
+			'message' => sprintf( 'Cloudflare purge rejected (HTTP %d): %s', (int) $code, $msg ),
+		);
 	}
 
 	public static function handle_admin_purge() {

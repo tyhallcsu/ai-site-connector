@@ -85,6 +85,8 @@ class CacheTest extends TestCase {
 		$result = $this->purge();
 		$this->assertContains( 'object_cache_runtime', $result['skipped'] );
 		$this->assertContains( 'Runtime object cache flush returned false.', $result['warnings'] );
+		// R61UX-04: one code per warning, in the same order.
+		$this->assertSame( array( 'object_cache_runtime_only', 'object_cache_runtime_failed' ), array_column( $result['warning_details'], 'code' ) );
 	}
 	public function test_missing_host_apis_are_skipped(): void {
 		WP_Mock::userFunction( 'is_multisite', array( 'return' => false ) );
@@ -168,6 +170,7 @@ class CacheTest extends TestCase {
 		$this->assertFalse( $result['success'] );
 		$this->assertSame( array(), $result['purged'] );
 		$this->assertContains( 'siteground', $result['skipped'] );
+		$this->assertSame( array( array( 'code' => 'layer_failed', 'args' => array( 'siteground' ) ) ), $result['warning_details'] );
 		$this->assertStringNotContainsString( 'TEST_FAKE_KEY', implode( ' ', $result['warnings'] ) );
 	}
 
@@ -190,6 +193,7 @@ class CacheTest extends TestCase {
 		$this->assertSame( array(), $result['purged'] );
 		$this->assertContains( 'litespeed', $result['skipped'] );
 		$this->assertNotEmpty( $result['warnings'] );
+		$this->assertSame( array( array( 'code' => 'litespeed_no_page_api', 'args' => array() ) ), $result['warning_details'] );
 	}
 
 	public function test_w3tc_defaults_to_page_only(): void {

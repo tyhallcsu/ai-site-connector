@@ -132,4 +132,46 @@ class LinkScannerTest extends TestCase {
 		$this->assertSame( 'invalid', $res['status'] );
 		$this->assertSame( 'bad_upload_path', $res['reason'] );
 	}
+
+	private function mock_strip_tags(): void {
+		WP_Mock::userFunction(
+			'wp_strip_all_tags',
+			array(
+				'return' => static function ( $s ) {
+					return trim( strip_tags( (string) $s ) );
+				},
+			)
+		);
+	}
+
+	/**
+	 * R62QA-04: the search for </a stops at the link text limit, so unclosed
+	 * anchors do not each read to the end of a long post.
+	 */
+	public function test_unclosed_anchors_do_not_scan_the_whole_post(): void {
+		$this->mock_strip_tags();
+		$html  = str_repeat( '<a href="/u">x', 3000 ) . str_repeat( '</', 400000 );
+		$start = microtime( true );
+		$links = \AI_Site_Connector_Link_Scanner::extract_links( $html );
+		$took  = microtime( true ) - $start;
+		$this->assertCount( 3000, $links );
+		$this->assertSame( 'x', $links[0]['text'] );
+		$this->assertLessThan( 2.0, $took );
+	}
+
+	/** R62QA-04: link text still ends at </a, the next anchor or 4000 bytes. */
+	public function test_link_text_boundaries(): void {
+		$this->mock_strip_tags();
+		$text = static function ( $html ) {
+			return array_column( \AI_Site_Connector_Link_Scanner::extract_links( $html ), 'text' );
+		};
+		$this->assertSame( array( 'one', 'two' ), $text( '<a href="/1">one</A> gap <a href="/2">two</a> tail' ) );
+		$this->assertSame( array( 'one', 'two' ), $text( '<a href="/1">one<a href="/2">two</a>' ) );
+		$this->assertSame( array( 'open' ), $text( '<a href="/1">open' ) );
+		// </a straddles the 4000-byte limit, or starts right at it.
+		foreach ( array( 3997, 3998, 3999, 4000 ) as $pad ) {
+			$this->assertSame( array( 'end' ), $text( '<a href="/1">' . str_repeat( ' ', $pad - 3 ) . 'end</a> after' ), (string) $pad );
+		}
+		$this->assertSame( array( '' ), $text( '<a href="/1">' . str_repeat( ' ', 4000 ) . 'past</a>' ) );
+	}
 }

@@ -29,6 +29,9 @@ if ( ! defined( 'AI_SITE_CONNECTOR_REST_NAMESPACE' ) ) {
 if ( ! defined( 'AI_SITE_CONNECTOR_OPERATOR_ROLE' ) ) {
 	define( 'AI_SITE_CONNECTOR_OPERATOR_ROLE', 'ai_site_operator' );
 }
+if ( ! defined( 'WEEK_IN_SECONDS' ) ) {
+	define( 'WEEK_IN_SECONDS', 604800 );
+}
 if ( ! defined( 'DAY_IN_SECONDS' ) ) {
 	define( 'DAY_IN_SECONDS', 86400 );
 }

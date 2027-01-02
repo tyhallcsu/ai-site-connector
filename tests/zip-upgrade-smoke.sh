@@ -337,6 +337,53 @@ assert_active_version "99.0.1"
 curl -fsS "$ZIP_SMOKE_URL/wp-json/ai-site-connector/v1/health" >/dev/null \
 	|| { echo "the site does not answer after the automatic rollback" >&2; exit 1; }
 
+# R63QA-01: the upgrader deactivates the plugin before it picks the source
+# folder and swaps the files. A failure there must not leave it switched off.
+restamp 99.0.3
+FAIL_FILE="$WORK/wp/wp-content/mu-plugins/asc-zip-smoke-fail.php"
+REDIRECT_FILE="$WORK/redirect.txt"
+
+# run_failing_update <hook> <damage-php>: run Update now to 99.0.3 with <hook>
+# returning a WP_Error after <damage-php>; the redirect goes to $REDIRECT_FILE.
+run_failing_update() {
+	cat > "$FAIL_FILE" <<PHP
+<?php
+add_filter( '$1', static function () { $2 return new WP_Error( 'zip_smoke_failure', 'zip-smoke upgrade failure' ); }, 20 );
+add_filter( 'wp_redirect', static function ( \$url ) { file_put_contents( '$REDIRECT_FILE', \$url ); return \$url; } );
+PHP
+	rm -f "$REDIRECT_FILE"
+	failed_before="$(audit_count update_failed)"
+	reactivated_before="$(audit_count update_reactivated)"
+	seed_and_run "$(zip_sha "$WORK/ai-site-connector-v99.0.3.zip")" "" 99.0.3
+	rm -f "$FAIL_FILE"
+	[ "$(audit_count update_failed)" -eq "$((failed_before + 1))" ] || { echo "$1 failure was not audited once" >&2; exit 1; }
+}
+
+# upgrader_source_selection fails with the old folder in place;
+# upgrader_clear_destination fails after WordPress moved it aside.
+for hook in upgrader_source_selection upgrader_clear_destination; do
+	log "Update now: 99.0.1 -> 99.0.3 failing in $hook."
+	run_failing_update "$hook" ""
+	assert_active_version "99.0.1"
+	[ "$(audit_count update_reactivated)" -eq "$((reactivated_before + 1))" ] || { echo "re-activation after a failure in $hook was not audited once" >&2; exit 1; }
+	grep -q 'tab=overview' "$REDIRECT_FILE" || { echo "a failure in $hook did not return to the Overview tab" >&2; exit 1; }
+done
+
+log "Update now: failing with a plugin file lost, expecting the plugin to stay inactive."
+LOST_FILE="$WORK/wp/wp-content/plugins/ai-site-connector/uninstall.php"
+cp "$LOST_FILE" "$WORK/uninstall.php"
+run_failing_update upgrader_source_selection "unlink( '$LOST_FILE' );"
+if wp_cli plugin is-active ai-site-connector; then
+	echo "a damaged plugin folder was re-activated" >&2
+	exit 1
+fi
+[ "$(audit_count update_reactivated)" -eq "$reactivated_before" ] || { echo "a damaged plugin was audited as re-activated" >&2; exit 1; }
+[ "$(audit_count update_reactivation_failed)" -eq 1 ] || { echo "update_reactivation_failed not audited once" >&2; exit 1; }
+grep -q 'plugins.php?plugin_status=inactive' "$REDIRECT_FILE" || { echo "an inactive plugin did not redirect to the Plugins screen" >&2; exit 1; }
+cp "$WORK/uninstall.php" "$LOST_FILE"
+wp_cli plugin activate ai-site-connector --quiet
+assert_active_version "99.0.1"
+
 kill "$SERVER_PID"
 wait "$SERVER_PID" 2>/dev/null || true
 SERVER_PID=""
@@ -362,4 +409,4 @@ if [ -n "${WPORG_ZIP:-}" ]; then
 fi
 
 mysql "${mysql_args[@]}" -e "DROP DATABASE IF EXISTS \`${WP_DB_NAME}\`;" 2>/dev/null
-log "ZIP install + upgrade smoke passed (v$PREV_VERSION -> v$NEW_VERSION, Update now -> 99.0.1, broken 99.0.2 rolled back)."
+log "ZIP install + upgrade smoke passed (v$PREV_VERSION -> v$NEW_VERSION, Update now -> 99.0.1, broken 99.0.2 rolled back, failed 99.0.3 kept 99.0.1 active)."

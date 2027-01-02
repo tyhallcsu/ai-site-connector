@@ -921,6 +921,11 @@ class AI_Site_Connector_Updater {
 		// than by a host that blocks loopback requests.
 		$baseline = $was_active && self::health_check_enabled() ? self::loopback_health() : null;
 
+		// R63QA-01: what has to be on disk again before a failed update may
+		// switch the plugin back on.
+		$plugin_dir = trailingslashit( WP_PLUGIN_DIR ) . self::PLUGIN_SLUG;
+		$files      = $was_active && class_exists( 'AI_Site_Connector_Backup_Manager' ) ? AI_Site_Connector_Backup_Manager::file_hashes( $plugin_dir ) : array();
+
 		AI_Site_Connector_Audit_Log::record(
 			'update_started',
 			array(
@@ -1004,24 +1009,7 @@ class AI_Site_Connector_Updater {
 				$reactivation_error  = $reactivation['error'];
 				$reactivation_notice = $reactivation['notice'];
 				$reactivation_failed = null !== $reactivation_error;
-				if ( $reactivation_failed ) {
-					AI_Site_Connector_Audit_Log::record(
-						'update_reactivation_failed',
-						array(
-							'message' => sprintf(
-								'Re-activation after self-update to %1$s failed: %2$s',
-								$to_version,
-								$reactivation_error
-							),
-						)
-					);
-				} else {
-					$message = sprintf( 'Plugin re-activated after self-update to %s.', $to_version );
-					if ( $reactivation_notice ) {
-						$message .= sprintf( ' Reactivation reported: %s', $reactivation_notice->get_error_code() );
-					}
-					AI_Site_Connector_Audit_Log::record( 'update_reactivated', array( 'message' => $message ) );
-				}
+				self::record_reactivation( $reactivation, sprintf( 'self-update to %s', $to_version ) );
 			}
 
 			// OPS-03: the new code must load. A failed re-activation, or a
@@ -1064,6 +1052,15 @@ class AI_Site_Connector_Updater {
 			// Plugins screen instead so the operator sees the activation
 			// error inline and can recover.
 			if ( $reactivation_failed ) {
+				wp_safe_redirect( self::inactive_plugins_url( $activation ) );
+				exit;
+			}
+		}
+
+		// R63QA-01: the upgrader deactivates the plugin before it checks and
+		// copies the new files, so a failure in those steps leaves it inactive.
+		if ( true !== $result && $was_active && ! is_plugin_active( AI_SITE_CONNECTOR_BASENAME ) ) {
+			if ( ! self::reactivate_after_failure( $upgrader, $activation, $plugin_dir, $files, $to_version ) ) {
 				wp_safe_redirect( self::inactive_plugins_url( $activation ) );
 				exit;
 			}
@@ -1243,6 +1240,64 @@ class AI_Site_Connector_Updater {
 			'error'  => $result ? $result->get_error_message() : __( 'WordPress did not activate the plugin.', 'ai-site-connector' ),
 			'notice' => null,
 		);
+	}
+
+	/**
+	 * Audit row for a reactivate() result.
+	 *
+	 * @param array  $reactivation reactivate() result.
+	 * @param string $after        What the re-activation followed, in English.
+	 */
+	private static function record_reactivation( array $reactivation, $after ) {
+		if ( null !== $reactivation['error'] ) {
+			AI_Site_Connector_Audit_Log::record(
+				'update_reactivation_failed',
+				array( 'message' => sprintf( 'Re-activation after %1$s failed: %2$s', $after, $reactivation['error'] ) )
+			);
+			return;
+		}
+		$message = sprintf( 'Plugin re-activated after %s.', $after );
+		if ( $reactivation['notice'] ) {
+			$message .= sprintf( ' Reactivation reported: %s', $reactivation['notice']->get_error_code() );
+		}
+		AI_Site_Connector_Audit_Log::record( 'update_reactivated', array( 'message' => $message ) );
+	}
+
+	/**
+	 * Switch the plugin back on after an upgrade that failed once the
+	 * upgrader had deactivated it (R63QA-01), provided every file installed
+	 * before the update is still there unchanged. Activating a half-copied
+	 * folder could take the whole site down.
+	 *
+	 * @param object                $upgrader   Plugin_Upgrader that ran the update.
+	 * @param array                 $activation activation_state() from before the update.
+	 * @param string                $plugin_dir Installed plugin directory.
+	 * @param array<string, string> $files      Backup_Manager::file_hashes() of it from before the update.
+	 * @param string                $to_version Version that was not installed.
+	 * @return bool Whether the plugin is active again.
+	 */
+	private static function reactivate_after_failure( $upgrader, array $activation, $plugin_dir, array $files, $to_version ) {
+		// WordPress 6.3+ moves the old folder aside and only puts it back on
+		// shutdown, after this request's redirect. Do it now; the shutdown
+		// run then finds nothing left to restore.
+		if ( method_exists( $upgrader, 'restore_temp_backup' ) ) {
+			$upgrader->restore_temp_backup();
+		}
+		clearstatcache();
+		// The plugin list may have been cached while the folder was away, and
+		// activate_plugin() refuses a plugin that is not in it.
+		wp_clean_plugins_cache( false );
+		$intact = $files && ! array_diff_assoc( $files, AI_Site_Connector_Backup_Manager::file_hashes( $plugin_dir ) );
+		if ( $intact ) {
+			$reactivation = self::reactivate( $activation );
+		} else {
+			$reactivation = array(
+				'error'  => 'the installed plugin files are missing or changed. See docs/RECOVERY.md for manual recovery.',
+				'notice' => null,
+			);
+		}
+		self::record_reactivation( $reactivation, sprintf( 'the failed self-update to %s', $to_version ) );
+		return null === $reactivation['error'];
 	}
 
 	/**

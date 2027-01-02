@@ -880,6 +880,71 @@ class UpdaterTest extends TestCase {
 		$this->assertSame( $active ? $reported_error : null, $result['notice'] );
 	}
 
+	/** @return array<string, array{0: string, 1: bool, 2: string, 3: string}> */
+	public static function failed_updates(): array {
+		return array(
+			'folder untouched'           => array( 'none', true, 'update_reactivated', 'after the failed self-update to 2.0.0.' ),
+			'folder in core temp backup' => array( 'moved', true, 'update_reactivated', 'after the failed self-update to 2.0.0.' ),
+			'activation refused'         => array( 'none', false, 'update_reactivation_failed', 'WordPress did not activate the plugin.' ),
+			'file missing'               => array( 'missing', true, 'update_reactivation_failed', 'files are missing or changed' ),
+			'file changed'               => array( 'changed', true, 'update_reactivation_failed', 'files are missing or changed' ),
+		);
+	}
+
+	/**
+	 * R63QA-01: an upgrade that fails after the upgrader deactivated the
+	 * plugin switches it back on, but only over the files it had before.
+	 *
+	 * @dataProvider failed_updates
+	 */
+	public function test_failed_update_reactivates_only_an_intact_plugin( string $damage, bool $activates, string $action, string $log ): void {
+		require_once AI_SITE_CONNECTOR_DIR . 'includes/class-backup-manager.php';
+		WP_Mock::userFunction( 'untrailingslashit', array( 'return' => static function ( $p ) { return rtrim( $p, '/' ); } ) );
+		WP_Mock::userFunction( 'is_plugin_active', array( 'return' => $activates ) );
+		WP_Mock::userFunction( 'wp_clean_plugins_cache', array( 'times' => 1, 'args' => array( false ) ) );
+		$dir = sys_get_temp_dir() . '/asc-failed-' . uniqid();
+		mkdir( $dir );
+		file_put_contents( $dir . '/main.php', 'old' );
+		file_put_contents( $dir . '/other.php', 'old' );
+		$files    = \AI_Site_Connector_Backup_Manager::file_hashes( $dir );
+		$upgrader = new class( $dir ) {
+			private $dir;
+			public function __construct( $dir ) {
+				$this->dir = $dir;
+			}
+			public function restore_temp_backup() {
+				if ( is_dir( $this->dir . '.aside' ) ) {
+					rename( $this->dir . '.aside', $this->dir );
+				}
+			}
+		};
+		if ( 'moved' === $damage ) {
+			rename( $dir, $dir . '.aside' );
+		} elseif ( 'missing' === $damage ) {
+			unlink( $dir . '/other.php' );
+		} elseif ( 'changed' === $damage ) {
+			file_put_contents( $dir . '/other.php', 'new' );
+		}
+		// A stray log file is no reason to leave the plugin off.
+		file_put_contents( ( 'moved' === $damage ? $dir . '.aside' : $dir ) . '/error_log', 'x' );
+		\AI_Site_Connector_Audit_Log::$recorded = array();
+		try {
+			$active = self::call( 'reactivate_after_failure', $upgrader, array( 'active' => true, 'network' => false ), $dir, $files, '2.0.0' );
+			$rows = \AI_Site_Connector_Audit_Log::$recorded;
+		} finally {
+			\AI_Site_Connector_Audit_Log::$recorded = array();
+			foreach ( array( $dir, $dir . '.aside' ) as $d ) {
+				if ( is_dir( $d ) ) {
+					array_map( 'unlink', (array) glob( $d . '/*' ) );
+					rmdir( $d );
+				}
+			}
+		}
+		$this->assertSame( 'update_reactivated' === $action, $active );
+		$this->assertSame( array( $action ), array_column( $rows, 0 ) );
+		$this->assertStringContainsString( $log, $rows[0][1]['message'] );
+	}
+
 	/**
 	 * R60QA-01: an automatic rollback that leaves the plugin inactive is a
 	 * failure in the audit log and in the notice.

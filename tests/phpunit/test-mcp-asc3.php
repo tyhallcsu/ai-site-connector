@@ -388,6 +388,69 @@ class MCPAsc3Test extends TestCase {
 		}
 	}
 
+	/**
+	 * R63API-01: core ignores title, content or excerpt on a custom type
+	 * without the matching support, so both body builders refuse them.
+	 */
+	public function test_post_bodies_refuse_fields_the_type_does_not_support(): void {
+		WP_Mock::userFunction( 'post_type_supports' )->andReturnUsing(
+			static function ( $pt, $feature ) {
+				$supports = array( 'book' => array( 'title', 'editor' ), 'note' => array( 'excerpt' ) );
+				return isset( $supports[ $pt ] ) && in_array( $feature, $supports[ $pt ], true );
+			}
+		);
+		WP_Mock::userFunction( 'get_post_type_object' )->andReturn( (object) array( 'rest_controller_class' => false ) );
+		$create = array( \AI_Site_Connector_MCP_Server::class, 'create_post_body' );
+		$update = static function ( array $args, $pt ) {
+			return \AI_Site_Connector_MCP_Server::update_post_body( $args, 5, $pt );
+		};
+		foreach ( array(
+			'create excerpt'       => array( $create, array( 'title' => 'T', 'content' => 'C', 'excerpt' => 'E' ), 'book', array( 'excerpt' ) ),
+			'create title+content' => array( $create, array( 'title' => 'T', 'content' => 'C', 'excerpt' => 'E' ), 'note', array( 'title', 'content' ) ),
+			'update content'       => array( $update, array( 'content' => 'C' ), 'note', array( 'content' ) ),
+			'update clears title'  => array( $update, array( 'title' => '' ), 'note', array( 'title' ) ),
+		) as $label => $case ) {
+			try {
+				$case[0]( $case[1], $case[2] );
+				$this->fail( 'accepted: ' . $label );
+			} catch ( \AI_Site_Connector_MCP_Tool_Error $e ) {
+				$this->assertSame( 'asc_invalid_arguments', $e->payload['code'], $label );
+				$this->assertCount( count( $case[3] ), $e->payload['errors'], $label );
+				foreach ( $case[3] as $i => $field ) {
+					$this->assertStringStartsWith( $field . ' cannot be set on post_type ' . $case[2], $e->payload['errors'][ $i ], $label );
+				}
+			}
+		}
+		// Required create arguments may be empty; supported fields pass.
+		$this->assertSame( 'E', $create( array( 'title' => '', 'content' => '', 'excerpt' => 'E' ), 'note' )['excerpt'] );
+		$this->assertSame( 'C', $create( array( 'title' => 'T', 'content' => 'C', 'excerpt' => '' ), 'book' )['content'] );
+		$this->assertSame( array( 'title' => 'T', 'content' => 'C' ), $update( array( 'title' => 'T', 'content' => 'C' ), 'book' ) );
+		// Core's fixed schemas: post and page take all three whatever they support.
+		foreach ( array( 'post', 'page' ) as $pt ) {
+			$this->assertSame( 'E', $create( array( 'title' => 'T', 'content' => 'C', 'excerpt' => 'E' ), $pt )['excerpt'], $pt );
+			$this->assertSame( array( 'content' => 'C' ), $update( array( 'content' => 'C' ), $pt ), $pt );
+		}
+	}
+
+	/** R63API-01: a type's own REST controller may offer the field without the support. */
+	public function test_post_bodies_accept_fields_a_custom_controller_offers(): void {
+		WP_Mock::userFunction( 'post_type_supports' )->andReturn( false );
+		$type = new class() {
+			public $rest_controller_class = 'TEST_FAKE_Controller';
+			public function get_rest_controller() {
+				return new class() {
+					public function get_item_schema() {
+						return array( 'properties' => array( 'content' => array( 'type' => 'object' ) ) );
+					}
+				};
+			}
+		};
+		WP_Mock::userFunction( 'get_post_type_object' )->andReturn( $type );
+		$this->assertSame( array( 'content' => 'C' ), \AI_Site_Connector_MCP_Server::update_post_body( array( 'content' => 'C' ), 5, 'book' ) );
+		$this->expectException( \AI_Site_Connector_MCP_Tool_Error::class );
+		\AI_Site_Connector_MCP_Server::update_post_body( array( 'title' => 'T' ), 5, 'book' );
+	}
+
 	// --- API-25 / API-27 / FEAT-29: read tools --------------------------
 
 	public function test_read_tools_are_listed_read_only_with_strict_schemas(): void {

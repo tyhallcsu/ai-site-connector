@@ -70,6 +70,25 @@ class AdminAuditDetailsTest extends TestCase {
 		$this->assertArrayNotHasKey( 'Meta', $d, 'no meta row when the row has no meta' );
 	}
 
+	/**
+	 * R63UX-01: a deleted account is not shown like cron or signed-out.
+	 */
+	public function test_actor_label_names_a_deleted_user(): void {
+		WP_Mock::userFunction( 'get_userdata' )->andReturnUsing(
+			static function ( $id ) {
+				return 7 === $id ? (object) array( 'user_login' => 'ai-agent' ) : false;
+			}
+		);
+		$this->assertSame( 'ai-agent', \AI_Site_Connector_Admin_Audit::audit_actor_label( 7 ) );
+		$this->assertSame( 'Deleted user (ID 99)', \AI_Site_Connector_Admin_Audit::audit_actor_label( 99 ) );
+		$this->assertSame( '—', \AI_Site_Connector_Admin_Audit::audit_actor_label( 0 ) );
+	}
+
+	public function test_details_carry_the_actor_id(): void {
+		$this->assertSame( 'User ID 7', $this->details( $this->row() )['Actor']['value'] );
+		$this->assertSame( '—', $this->details( $this->row( array( 'actor_user_id' => 0 ) ) )['Actor']['value'] );
+	}
+
 	public function test_raw_ip_is_never_listed(): void {
 		foreach ( \AI_Site_Connector_Admin_Audit::audit_row_details( $this->row(), '' ) as $d ) {
 			$this->assertStringNotContainsString( '203.0.113.9', $d['value'], $d['label'] );

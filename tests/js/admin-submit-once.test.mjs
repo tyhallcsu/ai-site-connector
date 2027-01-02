@@ -130,6 +130,19 @@ test('the Rotate form is marked to be sent once', () => {
 	assert.match(php, /data-asc-confirm="[^\n]*rotate_confirm[^\n]*data-asc-submit-once="[^\n]*Rotating…/);
 });
 
+// R63UX-02: a repeat showed a false error or emailed everyone twice.
+test('the Revoke and Send test digest forms are marked to be sent once and have a status', () => {
+	for (const [file, action, text] of [
+		['class-admin-app-passwords.php', 'ai_site_connector_revoke_password', 'Revoking…'],
+		['class-admin-audit.php', 'ai_site_connector_send_test_digest', 'Sending…'],
+	]) {
+		const php = readFileSync(new URL(`../../includes/admin/${file}`, import.meta.url), 'utf8');
+		const form = php.split('<form ').slice(1).map((f) => f.split('</form>')[0]).find((f) => f.includes(`value="${action}"`));
+		assert.ok(form.includes(`data-asc-submit-once="<?php esc_attr_e( '${text}'`), action);
+		assert.match(form, /role="status"/, action);
+	}
+});
+
 // R61UX-02: both swap the plugin folder and can run for a long time.
 test('the Update now and Rollback forms are marked to be sent once and have a status', () => {
 	const php = readFileSync(new URL('../../includes/admin/class-admin-overview.php', import.meta.url), 'utf8');

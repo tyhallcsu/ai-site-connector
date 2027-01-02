@@ -6,7 +6,7 @@
 .ai-site-connector-wrap .asc-card { background: #fff; border: 1px solid #c3c4c7; border-radius: 4px; padding: 16px 20px; box-shadow: 0 1px 1px rgba(0,0,0,0.04); overflow-x: auto; }
 .ai-site-connector-wrap .asc-card h2, .ai-site-connector-wrap .asc-card h3 { margin-top: 0; }
 .ai-site-connector-wrap .asc-kv { width: 100%; border-collapse: collapse; }
-.ai-site-connector-wrap .asc-kv th { text-align: left; width: 40%; padding: 4px 8px 4px 0; font-weight: 600; vertical-align: top; }
+.ai-site-connector-wrap .asc-kv th { text-align: start; width: 40%; padding: 4px 0; padding-inline-end: 8px; font-weight: 600; vertical-align: top; }
 .ai-site-connector-wrap .asc-kv td { padding: 4px 0; vertical-align: top; }
 .ai-site-connector-wrap .asc-badge { display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 12px; font-weight: 600; }
 .ai-site-connector-wrap .asc-badge.asc-ok { background: #e6f4ea; color: #137333; border: 1px solid #b7d8c2; }
@@ -17,7 +17,7 @@
 .ai-site-connector-wrap .asc-updates-actions form { margin: 0; }
 .ai-site-connector-wrap .asc-rollback { margin-top: 16px; padding-top: 12px; border-top: 1px dashed #c3c4c7; }
 .ai-site-connector-wrap .asc-rollback summary { cursor: pointer; font-weight: 500; color: #2c3338; }
-.ai-site-connector-wrap .asc-rollback-row { display: inline-block; margin: 6px 8px 0 0; }
+.ai-site-connector-wrap .asc-rollback-row { display: inline-block; margin: 6px 0 0; margin-inline-end: 8px; }
 .ai-site-connector-wrap .asc-explorer-table { margin: 12px 0; }
 .ai-site-connector-wrap .asc-explorer-table code { font-size: 12px; }
 .ai-site-connector-wrap .asc-try-it-result { margin-top: 16px; }
@@ -30,7 +30,13 @@
 .ai-site-connector-wrap .asc-step-warn .asc-onboarding-marker { background: #fcf0f1; color: #8a4b00; border: 1px solid #dba617; }
 .ai-site-connector-wrap .asc-onboarding-step > div { flex: 1; }
 .ai-site-connector-wrap .asc-onboarding-step .description { margin: 4px 0 8px; }
-.ai-site-connector-wrap .asc-codeblock { background: #1d2327; color: #f0f0f1; padding: 12px; border-radius: 4px; overflow-x: auto; white-space: pre; font-family: Menlo, Consolas, monospace; font-size: 12px; }
+/*
+ * R63UX-03: code stays left to right on RTL admin pages; everything else uses
+ * logical properties, so the layout mirrors without a separate RTL stylesheet.
+ */
+.ai-site-connector-wrap .asc-codeblock { direction: ltr; text-align: left; background: #1d2327; color: #f0f0f1; padding: 12px; border-radius: 4px; overflow-x: auto; white-space: pre; font-family: Menlo, Consolas, monospace; font-size: 12px; }
+/* The cache report's warnings are translated sentences, not code: follow the page. */
+.ai-site-connector-wrap .asc-kv .asc-codeblock { direction: inherit; text-align: start; }
 .ai-site-connector-wrap .asc-preflight { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 8px 0 12px; }
 .ai-site-connector-wrap .asc-preflight-hint { color: #50575e; font-size: 13px; }
 .ai-site-connector-wrap .asc-pack details { margin: 12px 0; }
@@ -51,7 +57,7 @@
 .ai-site-connector-wrap .asc-fmt-tab[aria-selected="true"] { background: #fff; color: #1d2327; box-shadow: inset 0 3px 0 #2271b1; }
 .ai-site-connector-wrap .asc-fmt-tab:focus-visible, .ai-site-connector-wrap .asc-fmt-panel:focus-visible { outline: 2px solid #2271b1; outline-offset: 2px; }
 .ai-site-connector-wrap .asc-fmt-panels { border: 1px solid #c3c4c7; padding: 14px 16px; background: #fff; border-radius: 4px; }
-.ai-site-connector-wrap .asc-tabs-ready .asc-fmt-panels { border-top: none; border-radius: 0 4px 4px 4px; }
+.ai-site-connector-wrap .asc-tabs-ready .asc-fmt-panels { border-top: none; border-start-start-radius: 0; }
 .ai-site-connector-wrap .asc-fmt-panel[hidden] { display: none; }
 .ai-site-connector-wrap .asc-fmt-panel + .asc-fmt-panel { margin-top: 18px; }
 .ai-site-connector-wrap .asc-tabs-ready .asc-fmt-panel + .asc-fmt-panel { margin-top: 0; }
@@ -59,7 +65,7 @@
 .ai-site-connector-wrap .asc-tabs-ready .asc-fmt-panel-title { display: none; }
 .ai-site-connector-wrap .asc-fmt-panel .description { margin: 0 0 10px; }
 .ai-site-connector-wrap .asc-fmt-panel .asc-codeblock { margin: 0 0 8px; }
-.ai-site-connector-wrap .asc-copy-status { margin-left: 8px; color: #50575e; }
+.ai-site-connector-wrap .asc-copy-status { margin-inline-start: 8px; color: #50575e; }
 
 @media (max-width: 600px) {
 	.ai-site-connector-wrap .asc-page-header { align-items: flex-start; }
@@ -71,8 +77,8 @@
 
 /* Grouped page tabs (UX-26). Tabs also wrap inside a group, so a phone or 400% zoom never scrolls sideways (R57UX-05). */
 .ai-site-connector-wrap .asc-nav { display: flex; flex-wrap: wrap; align-items: flex-end; row-gap: 6px; }
-.ai-site-connector-wrap .asc-nav-group { display: inline-flex; flex-wrap: wrap; align-items: flex-end; row-gap: 6px; margin-right: 12px; }
-.ai-site-connector-wrap .asc-nav-group-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: #646970; padding: 0 6px 8px 0; }
+.ai-site-connector-wrap .asc-nav-group { display: inline-flex; flex-wrap: wrap; align-items: flex-end; row-gap: 6px; margin-inline-end: 12px; }
+.ai-site-connector-wrap .asc-nav-group-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: #646970; padding: 0 0 8px; padding-inline-end: 6px; }
 .ai-site-connector-wrap .asc-nav .nav-tab { float: none; }
 
 /*
@@ -86,18 +92,18 @@
 /* R5UX-22: decorative icon after links that open in a new tab. */
 .ai-site-connector-wrap .asc-external-icon { width: 16px; height: 16px; font-size: 16px; vertical-align: text-bottom; text-decoration: none; }
 .ai-site-connector-wrap .asc-scope-option { display: block; margin: 2px 0; }
-.ai-site-connector-wrap .asc-scope-preset-details { margin: 0 0 6px 24px; }
+.ai-site-connector-wrap .asc-scope-preset-details { margin: 0 0 6px; margin-inline-start: 24px; }
 .ai-site-connector-wrap .asc-scope-preset-list { margin: 4px 0 0; }
 /* R17UX-02: overflow of a credential's scopes, IPs or sites. R17UX-01: user search. */
 .ai-site-connector-wrap .asc-short-list-more summary { cursor: pointer; }
 .ai-site-connector-wrap .asc-short-list-more ul { margin: 4px 0 0; }
 .ai-site-connector-wrap .asc-user-search p { margin: 0 0 6px; }
 .ai-site-connector-wrap .asc-inline-form { display: inline; }
-.ai-site-connector-wrap .asc-inline-form + .asc-inline-form { margin-left: 6px; }
+.ai-site-connector-wrap .asc-inline-form + .asc-inline-form { margin-inline-start: 6px; }
 .ai-site-connector-wrap .asc-col-namespace { width: 110px; }
 .ai-site-connector-wrap .asc-col-methods { width: 240px; }
 .ai-site-connector-wrap .asc-col-action { width: 1%; white-space: nowrap; }
-.ai-site-connector-wrap .asc-pack-download { margin: 10px 0; padding: 10px 14px; background: #f0f6fc; border: 1px solid #c3d4e0; border-left: 4px solid #72aee6; border-radius: 4px; }
+.ai-site-connector-wrap .asc-pack-download { margin: 10px 0; padding: 10px 14px; background: #f0f6fc; border: 1px solid #c3d4e0; border-inline-start: 4px solid #72aee6; border-radius: 4px; }
 .ai-site-connector-wrap .asc-pack-download .asc-codeblock { margin-top: 6px; }
 .ai-site-connector-wrap .asc-retention-form { margin-bottom: 12px; }
 .ai-site-connector-wrap .asc-export-csv-form { margin-top: 8px; }
@@ -111,7 +117,7 @@
 }
 .ai-site-connector-wrap .asc-quick-start { margin: 8px 0; }
 .ai-site-connector-wrap .asc-quick-start summary { cursor: pointer; font-weight: 600; }
-.ai-site-connector-wrap .asc-quick-start ol { margin: 8px 0 4px 24px; }
+.ai-site-connector-wrap .asc-quick-start ol { margin: 8px 0 4px; margin-inline-start: 24px; }
 .ai-site-connector-wrap .asc-webhook-option { display: block; }
 .ai-site-connector-wrap .asc-webhook-content-events { margin-top: 1em; }
 /* R5SEC-13: WP's .button sets display, which would override [hidden]. */
@@ -126,10 +132,10 @@
 .ai-site-connector-wrap .asc-audit-details dl { margin: 6px 0 0; }
 .ai-site-connector-wrap .asc-audit-details dt { font-weight: 600; margin-top: 6px; }
 .ai-site-connector-wrap .asc-audit-details dd { margin: 0; overflow-wrap: anywhere; }
-.ai-site-connector-wrap .asc-audit-details pre { margin: 2px 0 0; max-height: 320px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
+.ai-site-connector-wrap .asc-audit-details pre { direction: ltr; text-align: left; margin: 2px 0 0; max-height: 320px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
 /* R14UX-02: scrollable code blocks take keyboard focus; show it. */
 .ai-site-connector-wrap .asc-codeblock[tabindex]:focus-visible, .ai-site-connector-wrap .asc-audit-details pre[tabindex]:focus-visible { outline: 2px solid #2271b1; outline-offset: 2px; }
 /* R5UX-25: Permissions tab bulk buttons and reset form. */
 .ai-site-connector-wrap [data-asc-perm-bulk-bar][hidden] { display: none; }
-.ai-site-connector-wrap .asc-perm-bulk .asc-perm-bulk-status { margin-left: 8px; }
+.ai-site-connector-wrap .asc-perm-bulk .asc-perm-bulk-status { margin-inline-start: 8px; }
 .ai-site-connector-wrap .asc-perm-reset { margin-top: 4px; border-top: 1px solid #dcdcde; }

@@ -2,7 +2,7 @@
 /**
  * Plugin Name: AI Site Connector site guard
  * Description: Enforces AI Site Connector per-password limits (site allowlist, expiry, IP allowlist, route scopes) wherever the connector is not running. Installed by AI Site Connector; safe to keep after the connector is removed.
- * Version:     11
+ * Version:     12
  *
  * Template AI_Site_Connector_App_Password_Meta copies to
  * wp-content/mu-plugins/ai-site-connector-site-guard.php (D3, R16SEC-01).
@@ -12,7 +12,8 @@
  * Bearer AI client (R42SEC-01) also may not manage Application Passwords,
  * logins, roles, plugins or the site address and admin email through
  * core REST (R17SEC-01, R38SEC-02, R44SEC-01) or WooCommerce's option and
- * plugin routes (R62SEC-01, R62SEC-02), or user registration and
+ * plugin routes (R62SEC-01, R62SEC-02), WooCommerce webhooks
+ * (R63SEC-01), or user registration and
  * unlisted settings through XML-RPC wp.setOptions (R45SEC-01), and
  * keeps no unfiltered_html, unfiltered_upload or edit_css (R39SEC-01,
  * R58SEC-02). It resolves
@@ -708,6 +709,31 @@ if ( ! function_exists( 'ai_site_connector_site_guard_option_write_request' ) ) 
 	}
 }
 
+if ( ! function_exists( 'ai_site_connector_site_guard_webhook_request' ) ) {
+	/**
+	 * Whether a REST request creates, changes or deletes a WooCommerce
+	 * webhook. The same rule as
+	 * AI_Site_Connector_Permissions::is_woocommerce_webhook_write_request()
+	 * (R63SEC-01).
+	 *
+	 * @param string $route  REST route.
+	 * @param string $method HTTP method.
+	 * @return bool
+	 */
+	function ai_site_connector_site_guard_webhook_request( $route, $method ) {
+		if ( in_array( strtoupper( (string) $method ), array( 'GET', 'HEAD', 'OPTIONS' ), true ) ) {
+			return false;
+		}
+		$route = '/' . ltrim( (string) $route, '/' );
+		foreach ( array( $route, '/' . ltrim( rawurldecode( $route ), '/' ) ) as $candidate ) {
+			if ( 1 === preg_match( '#^/wc/v\d+/webhooks(?:/|$)#i', $candidate ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+}
+
 if ( ! function_exists( 'ai_site_connector_site_guard_xmlrpc_settings_refused' ) ) {
 	/**
 	 * The XML-RPC wp.setOptions names an AI or restricted client may not
@@ -1004,6 +1030,19 @@ if ( ! function_exists( 'ai_site_connector_site_guard_pre_dispatch' ) ) {
 					'ai_site_connector_settings_protected',
 					__( 'AI clients cannot change the site address, the admin email or this setting. Change it from wp-admin or WP-CLI.', 'ai-site-connector' ),
 					array( 'status' => 403, 'reason' => 'site_settings', 'fields' => $settings )
+				)
+			);
+		}
+		if ( ! empty( $auth['plugins_blocked'] ) && ai_site_connector_site_guard_webhook_request( $route, $method ) ) {
+			/** This filter is documented in includes/class-permissions.php */
+			if ( true === apply_filters( 'ai_site_connector_allow_ai_woocommerce_webhooks', false, $route, strtoupper( $method ), $params ) ) {
+				return $result;
+			}
+			return ai_site_connector_site_guard_error_response(
+				new WP_Error(
+					'ai_site_connector_webhook_protected',
+					__( 'AI clients and restricted Application Passwords cannot create, change or delete WooCommerce webhooks. Manage them from wp-admin or WP-CLI.', 'ai-site-connector' ),
+					array( 'status' => 403, 'reason' => 'woocommerce_webhook' )
 				)
 			);
 		}

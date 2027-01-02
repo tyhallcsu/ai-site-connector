@@ -2888,6 +2888,93 @@ class AI_Site_Connector_Permissions {
 	}
 
 	/**
+	 * Is this a write to WooCommerce's webhooks routes (R63SEC-01)?
+	 * /wc/v1 to /wc/v3 webhooks, webhooks/<id> and webhooks/batch store a
+	 * caller-chosen delivery_url and topic for any user with
+	 * manage_woocommerce. Matched like the settings route: any case, as
+	 * given and URL-decoded, trailing slash or line break.
+	 * Mirrored in mu-plugin/site-guard.php.
+	 *
+	 * @param string $route  REST route.
+	 * @param string $method HTTP method.
+	 * @return bool
+	 */
+	public static function is_woocommerce_webhook_write_request( $route, $method ) {
+		if ( in_array( strtoupper( (string) $method ), array( 'GET', 'HEAD', 'OPTIONS' ), true ) ) {
+			return false;
+		}
+		$route = '/' . ltrim( (string) $route, '/' );
+		foreach ( array( $route, '/' . ltrim( rawurldecode( $route ), '/' ) ) as $candidate ) {
+			if ( 1 === preg_match( '#^/wc/v\d+/webhooks(?:/|$)#i', $candidate ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Refuse an AI client (is_ai_request()) or a restricted Application
+	 * Password (app_password_has_extras()) that creates, changes or deletes
+	 * a WooCommerce webhook (R63SEC-01). The site itself sends a webhook's
+	 * deliveries, with order and customer data read as the webhook's stored
+	 * user, so they go on after the credential is revoked or expires or the
+	 * connector is disabled, and skip the customer data filter (R57SEC-01).
+	 * Batch sub-requests run rest_pre_dispatch too. Manage webhooks from
+	 * wp-admin or WP-CLI.
+	 *
+	 * @param string $route  REST route.
+	 * @param string $method HTTP method.
+	 * @param array  $params Request params (WP_REST_Request::get_params()).
+	 * @return WP_Error|null
+	 */
+	public static function require_no_woocommerce_webhook_change( $route, $method, $params = array() ) {
+		if ( ! self::is_woocommerce_webhook_write_request( $route, $method ) ) {
+			return null;
+		}
+		$uuid = class_exists( 'AI_Site_Connector_App_Password_Resolver' ) ? (string) AI_Site_Connector_App_Password_Resolver::current_uuid() : '';
+		if ( ! self::is_ai_request() && ( '' === $uuid || ! self::app_password_has_extras( get_current_user_id(), $uuid ) ) ) {
+			return null;
+		}
+		/**
+		 * Filters whether an AI client or restricted Application Password may
+		 * create, change or delete WooCommerce webhooks (R63SEC-01). Default
+		 * false: a webhook keeps sending order and customer data to its
+		 * delivery URL after the credential is revoked.
+		 *
+		 * @param bool   $allow  Whether to allow the request.
+		 * @param string $route  REST route.
+		 * @param string $method HTTP method.
+		 * @param array  $params Request params.
+		 */
+		if ( true === apply_filters( 'ai_site_connector_allow_ai_woocommerce_webhooks', false, (string) $route, strtoupper( (string) $method ), (array) $params ) ) {
+			return null;
+		}
+		if ( class_exists( 'AI_Site_Connector_Audit_Log' ) ) {
+			AI_Site_Connector_Audit_Log::record(
+				'ai_credential_blocked',
+				array(
+					'tool'              => 'rest',
+					'status'            => 'denied',
+					'summary'           => sprintf( 'AI client refused (woocommerce_webhook): method=%s route=%s.', strtoupper( (string) $method ), (string) $route ),
+					'meta'              => array(
+						'reason' => 'woocommerce_webhook',
+						'route'  => (string) $route,
+						'method' => strtoupper( (string) $method ),
+						'uuid'   => $uuid,
+						'auth'   => '' === $uuid ? 'oauth2_bearer' : 'application_password',
+					),
+					'app_password_uuid' => $uuid,
+				)
+			);
+		}
+		return new WP_Error(
+			'ai_site_connector_webhook_protected',
+			__( 'AI clients and restricted Application Passwords cannot create, change or delete WooCommerce webhooks. Manage them from wp-admin or WP-CLI.', 'ai-site-connector' ),
+			array( 'status' => 403, 'reason' => 'woocommerce_webhook' )
+		);
+	}
+
+	/**
 	 * Refuse an AI client (is_ai_request()) or a restricted Application
 	 * Password (expiry, scopes, IP or site allowlist) that sets url, email
 	 * or any setting outside the allowlist through core's /wp/v2/settings

@@ -1235,4 +1235,71 @@ class SiteGuardLimitsTest extends TestCase {
 		$methods = array( 'wp.setOptions' => 'this:wp_setOptions' );
 		$this->assertSame( $methods, \ai_site_connector_site_guard_wrap_xmlrpc_set_options( $methods ) );
 	}
+
+	/**
+	 * R63SEC-01: where the connector does not run, an AI or restricted
+	 * password cannot create, change or delete WooCommerce webhooks.
+	 *
+	 * @dataProvider provide_webhook_cases
+	 */
+	public function test_ai_or_restricted_password_cannot_write_webhooks_without_the_connector( $entry, array $item, string $method, string $route, ?string $expected ): void {
+		if ( is_array( $entry ) && isset( $entry['expires_at'] ) ) {
+			$entry['expires_at'] += time();
+		}
+		$this->assertSame( array(), $this->run_guard( $entry, false, $item ), 'the password itself is accepted' );
+		$this->assertSame( $expected, $this->dispatch( $method, $route, array( 'topic' => 'order.created' ) ) );
+	}
+
+	public function provide_webhook_cases(): array {
+		$denied = 'ai_site_connector_webhook_protected';
+		$ai     = array( 'app_id' => 'ai-site-connector' );
+		$human  = array( 'app_id' => 'TEST_FAKE_APP' );
+		return array(
+			'AI creates'         => array( null, $ai, 'POST', '/wc/v3/webhooks', $denied ),
+			'AI updates'         => array( null, $ai, 'PUT', '/wc/v2/webhooks/12', $denied ),
+			'AI batch'           => array( null, $ai, 'POST', '/wc/v3/webhooks/batch', $denied ),
+			'expiring human'     => array( array( 'expires_at' => DAY_IN_SECONDS ), $human, 'POST', '/wc/v3/webhooks', $denied ),
+			'AI reads'           => array( null, $ai, 'GET', '/wc/v3/webhooks', null ),
+			'unrestricted human' => array( null, $human, 'POST', '/wc/v3/webhooks', null ),
+		);
+	}
+
+	/**
+	 * R63SEC-01: the guard's refusal is a 403 response, and the opt-out
+	 * filter lifts it.
+	 */
+	public function test_webhook_refusal_is_a_response_and_follows_the_filter(): void {
+		$this->assertSame( array(), $this->run_guard( null, false, array( 'app_id' => 'ai-site-connector' ) ) );
+		WP_Mock::onFilter( 'ai_site_connector_allow_ai_woocommerce_webhooks' )->with( false, '/wc/v3/webhooks', 'POST', array() )->reply( true );
+		$this->assertNull( $this->dispatch( 'POST', '/wc/v3/webhooks' ) );
+		$result = \ai_site_connector_site_guard_pre_dispatch( null, null, new \WP_REST_Request( 'DELETE', '/wc/v3/webhooks/12' ) );
+		$this->assertInstanceOf( \WP_REST_Response::class, $result );
+		$this->assertSame( 403, $result->get_status() );
+		$this->assertSame( array( 'status' => 403, 'reason' => 'woocommerce_webhook' ), $result->get_data()['data'] );
+	}
+
+	/**
+	 * R63SEC-01: the guard's webhook route rule answers like the connector's.
+	 *
+	 * @dataProvider provide_webhook_route_cases
+	 */
+	public function test_webhook_routes_match_the_connector( string $method, string $route, bool $expected ): void {
+		require_once dirname( __DIR__, 2 ) . '/includes/class-permissions.php';
+		$this->assertSame( $expected, \AI_Site_Connector_Permissions::is_woocommerce_webhook_write_request( $route, $method ) );
+		$this->assertSame( $expected, \ai_site_connector_site_guard_webhook_request( $route, $method ) );
+	}
+
+	public function provide_webhook_route_cases(): array {
+		return array(
+			'create'      => array( 'POST', '/wc/v3/webhooks', true ),
+			'item'        => array( 'DELETE', '/wc/v1/webhooks/12', true ),
+			'batch'       => array( 'POST', '/wc/v2/webhooks/batch', true ),
+			'mixed case'  => array( 'put', 'WC/V3/Webhooks/', true ),
+			'line break'  => array( 'PATCH', "/wc/v3/webhooks\n", true ),
+			'encoded'     => array( 'POST', '/wc/v3/webhook%73', true ),
+			'read'        => array( 'GET', '/wc/v3/webhooks', false ),
+			'prefix only' => array( 'POST', '/wc/v3/webhooksx', false ),
+			'paypal'      => array( 'POST', '/wc/v3/paypal-webhooks', false ),
+		);
+	}
 }

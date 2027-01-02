@@ -2388,8 +2388,10 @@ class AI_Site_Connector_MCP_Server {
 				if ( $id <= 0 ) {
 					throw self::invalid_arguments( array( 'id must be a positive integer' ) );
 				}
-				$body = self::update_post_body( $args, $id );
-				return self::with_review_links( self::dispatch( 'POST', self::writable_post_type_route( $pt ) . '/' . $id, $body ) );
+				// First: the body checks judge fields of a writable type only.
+				$route = self::writable_post_type_route( $pt );
+				$body  = self::update_post_body( $args, $id, $pt );
+				return self::with_review_links( self::dispatch( 'POST', $route . '/' . $id, $body ) );
 		}
 		if ( empty( $def['catalog'] ) && class_exists( 'AI_Site_Connector_MCP_Read_Tools' ) && AI_Site_Connector_MCP_Read_Tools::handles( $def['name'] ) ) {
 			return AI_Site_Connector_MCP_Read_Tools::call( $def['name'], $args );
@@ -2482,8 +2484,9 @@ class AI_Site_Connector_MCP_Server {
 	 * limits status to CREATE_STATUSES; this adds the checks core would
 	 * answer with an opaque error or silently ignore: future needs a future
 	 * date (core publishes a past one at once), categories/tags only apply
-	 * to post types with that taxonomy, and core drops unknown term ids and
-	 * an unusable featured_media without an error (R62API-01).
+	 * to post types with that taxonomy, and core drops unknown term ids, an
+	 * unusable featured_media (R62API-01) and a title, content or excerpt
+	 * the post type does not support (R63API-01) without an error.
 	 *
 	 * @param array  $args Validated arguments.
 	 * @param string $pt   Post type slug.
@@ -2500,6 +2503,14 @@ class AI_Site_Connector_MCP_Server {
 		if ( 'future' === $status && ! self::is_future_date( $date ) ) {
 			$errors[] = 'status future needs a date at least 2 minutes in the future';
 		}
+		// title and content are required here, so an empty value is not refused.
+		$given = array();
+		foreach ( array( 'title', 'content', 'excerpt' ) as $arg ) {
+			if ( isset( $args[ $arg ] ) && '' !== $args[ $arg ] ) {
+				$given[ $arg ] = $args[ $arg ];
+			}
+		}
+		$errors = array_merge( $errors, self::unsupported_fields( $given, (string) $pt ) );
 		foreach ( array( 'categories' => 'category', 'tags' => 'post_tag' ) as $arg => $taxonomy ) {
 			if ( ! empty( $args[ $arg ] ) && ! is_object_in_taxonomy( 'media' === $pt ? 'attachment' : $pt, $taxonomy ) ) {
 				$errors[] = sprintf( '%s cannot be set on post_type %s (it has no %s taxonomy)', $arg, $pt, $taxonomy );
@@ -2548,6 +2559,43 @@ class AI_Site_Connector_MCP_Server {
 	}
 
 	/**
+	 * Errors for a title, content or excerpt in $args that core's REST
+	 * controller would ignore (R63API-01): on a custom post type it offers
+	 * each one only with the matching post type support. post and page have
+	 * fixed schemas with all three. A type's own REST controller may offer
+	 * a field without the support, so its schema is asked too.
+	 *
+	 * @param array  $args Arguments; null counts as not given.
+	 * @param string $pt   Post type slug.
+	 * @return string[]
+	 */
+	private static function unsupported_fields( array $args, $pt ) {
+		if ( in_array( $pt, array( 'post', 'page' ), true ) ) {
+			return array();
+		}
+		$errors = array();
+		$props  = null;
+		foreach ( array( 'title' => 'title', 'content' => 'editor', 'excerpt' => 'excerpt' ) as $arg => $support ) {
+			if ( ! isset( $args[ $arg ] ) || post_type_supports( $pt, $support ) ) {
+				continue;
+			}
+			if ( null === $props ) {
+				$props      = array();
+				$type       = get_post_type_object( $pt );
+				$controller = $type && ! empty( $type->rest_controller_class ) ? $type->get_rest_controller() : null;
+				if ( $controller ) {
+					$schema = $controller->get_item_schema();
+					$props  = isset( $schema['properties'] ) ? (array) $schema['properties'] : array();
+				}
+			}
+			if ( ! isset( $props[ $arg ] ) ) {
+				$errors[] = sprintf( '%s cannot be set on post_type %s (it has no %s support)', $arg, $pt, $support );
+			}
+		}
+		return $errors;
+	}
+
+	/**
 	 * The ids in $ids that are not terms of $taxonomy (R62API-01).
 	 *
 	 * @param array  $ids      Term ids.
@@ -2570,14 +2618,23 @@ class AI_Site_Connector_MCP_Server {
 	 * a future date: either the date argument, or a fixed (non-floating)
 	 * future date the post already has. Otherwise core resets a draft's
 	 * floating date to now and wp_insert_post publishes the post at once,
-	 * and this legacy tool keeps no snapshot to undo that.
+	 * and this legacy tool keeps no snapshot to undo that. A title or
+	 * content the post type does not support is refused, even an empty one:
+	 * core would ignore it and answer success (R63API-01).
 	 *
-	 * @param array $args Validated arguments.
-	 * @param int   $id   Post ID.
+	 * @param array  $args Validated arguments.
+	 * @param int    $id   Post ID.
+	 * @param string $pt   Post type slug, already checked as writable.
 	 * @return array
-	 * @throws AI_Site_Connector_MCP_Tool_Error On status future without a future date.
+	 * @throws AI_Site_Connector_MCP_Tool_Error On an unsupported field, or status future without a future date.
 	 */
-	public static function update_post_body( array $args, $id ) {
+	public static function update_post_body( array $args, $id, $pt = 'post' ) {
+		$errors = self::unsupported_fields( $args, (string) $pt );
+		if ( $errors ) {
+			// JSON-encoded into the MCP result, never echoed as HTML.
+			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+			throw self::invalid_arguments( $errors );
+		}
 		$body = array();
 		foreach ( array( 'title', 'content', 'status' ) as $k ) {
 			if ( isset( $args[ $k ] ) ) {

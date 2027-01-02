@@ -248,3 +248,46 @@ asc_it(
 		}
 	}
 );
+
+asc_it(
+	'audit tab: a deleted user is named by ID, unlike a row without an actor (R63UX-01)',
+	function () {
+		global $wpdb;
+		$action   = 'asc_it_r63ux01';
+		$table    = AI_Site_Connector_Audit_Log::table_name();
+		$previous = get_current_user_id();
+		$user_id  = wp_insert_user(
+			array(
+				'user_login' => 'asc-it-r63ux01',
+				'user_pass'  => wp_generate_password( 24 ),
+				'role'       => 'editor',
+			)
+		);
+		asc_assert( is_int( $user_id ), 'fixture user created' );
+		try {
+			wp_set_current_user( $user_id );
+			AI_Site_Connector_Audit_Log::record( $action, array( 'message' => 'By the deleted user' ) );
+			wp_set_current_user( $previous );
+			$html = asc_it_render_audit_for_action( $action );
+			asc_assert( false !== strpos( $html, '<td>asc-it-r63ux01</td>' ), 'login shown while the account exists' );
+
+			if ( is_multisite() ) {
+				require_once ABSPATH . 'wp-admin/includes/ms.php';
+				wpmu_delete_user( $user_id );
+			} else {
+				require_once ABSPATH . 'wp-admin/includes/user.php';
+				wp_delete_user( $user_id );
+			}
+			$html = asc_it_render_audit_for_action( $action );
+			asc_assert( false !== strpos( $html, '<td>Deleted user (ID ' . $user_id . ')</td>' ), 'deleted actor named by ID' );
+			asc_assert( false !== strpos( $html, '<dd>User ID ' . $user_id . '</dd>' ), 'details view has the actor ID' );
+
+			$wpdb->update( $table, array( 'actor_user_id' => 0 ), array( 'action' => $action ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Test fixture.
+			$html = asc_it_render_audit_for_action( $action );
+			asc_assert( false === strpos( $html, 'Deleted user' ), 'a row without an actor is not a deleted user' );
+		} finally {
+			wp_set_current_user( $previous );
+			$wpdb->delete( $table, array( 'action' => $action ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Fixture cleanup.
+		}
+	}
+);

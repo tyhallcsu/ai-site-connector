@@ -44,7 +44,8 @@ class AI_Site_Connector_Media {
 	 *   @type int    $post_id            Parent post to attach to (post_parent).
 	 *   @type bool   $set_featured_image Set as featured image of the parent post.
 	 *   @type bool   $seo_social_image   Set as Rank Math / Yoast social image of parent post.
-	 *   @type string $filename_override  Optional explicit filename (still sanitised).
+	 *   @type string $filename_override  Optional explicit filename (still sanitised). Without an
+	 *                                     extension, the one matching the content is added.
 	 * }
 	 * @return array|WP_Error  { attachment_id, url, mime_type, metadata, warnings[] } on success.
 	 */
@@ -105,8 +106,14 @@ class AI_Site_Connector_Media {
 			$path     = (string) wp_parse_url( $url, PHP_URL_PATH );
 			$filename = basename( $path );
 		}
-		if ( '' === $filename || '.' === $filename || strpos( $filename, '.' ) === false ) {
-			$filename = 'media-' . wp_generate_password( 8, false, false );
+		if ( '' === pathinfo( $filename, PATHINFO_EXTENSION ) ) {
+			// R63API-04: wp_handle_sideload() reads the type from the
+			// extension, so a name without one is always refused.
+			$filename = self::name_from_content( $tmp, $filename );
+			if ( is_wp_error( $filename ) ) {
+				wp_delete_file( $tmp );
+				return $filename;
+			}
 		}
 
 		return self::insert_file(
@@ -118,6 +125,68 @@ class AI_Site_Connector_Media {
 				'source_host' => (string) wp_parse_url( $url, PHP_URL_HOST ),
 			)
 		);
+	}
+
+	/**
+	 * Complete a file name that has no extension with the allowed extension
+	 * for the file's real type (R63API-04). An unusable or overlong name
+	 * becomes "media-" plus random characters.
+	 *
+	 * @param string $file Downloaded file.
+	 * @param string $name Name without an extension; may be empty.
+	 * @return string|WP_Error
+	 */
+	private static function name_from_content( $file, $name ) {
+		$ext = self::extension_for_mime( self::detect_mime( $file ) );
+		if ( '' === $ext ) {
+			return new WP_Error(
+				'rest_upload_rejected',
+				__( 'The file name has no extension and no allowed file type was recognised from the content. Pass "filename_override" (WP-CLI: --filename) with an extension, e.g. hero.jpg.', 'ai-site-connector' ),
+				array( 'status' => 415 )
+			);
+		}
+		$full = sanitize_file_name( trim( $name, '. ' ) . '.' . $ext );
+		if ( strlen( $name ) > 150 || '' === pathinfo( $full, PATHINFO_EXTENSION ) ) {
+			// Too long, or nothing but the extension survived.
+			$full = 'media-' . wp_generate_password( 8, false, false ) . '.' . $ext;
+		}
+		return $full;
+	}
+
+	/**
+	 * MIME type read from the file's bytes, never from its name.
+	 *
+	 * @param string $file File path.
+	 * @return string Empty when unknown.
+	 */
+	private static function detect_mime( $file ) {
+		$mime = wp_get_image_mime( $file );
+		if ( ! $mime && function_exists( 'finfo_open' ) ) {
+			$finfo = finfo_open( FILEINFO_MIME_TYPE );
+			$mime  = $finfo ? finfo_file( $finfo, $file ) : '';
+		}
+		return is_string( $mime ) ? strtolower( $mime ) : '';
+	}
+
+	/**
+	 * First extension the current user may upload for a MIME type.
+	 *
+	 * @param string $mime Detected type.
+	 * @return string Empty when none matches.
+	 */
+	private static function extension_for_mime( $mime ) {
+		// Core maps application/octet-stream (any unknown binary) to psd. A
+		// web page or script is stored only when the caller names it so.
+		$never = array( '', 'application/octet-stream', 'text/html', 'application/xhtml+xml', 'text/javascript', 'application/javascript', 'application/x-javascript' );
+		if ( in_array( $mime, $never, true ) ) {
+			return '';
+		}
+		foreach ( get_allowed_mime_types() as $extensions => $type ) {
+			if ( $type === $mime ) {
+				return explode( '|', (string) $extensions )[0];
+			}
+		}
+		return '';
 	}
 
 	/**
@@ -301,7 +370,8 @@ class AI_Site_Connector_Media {
 			'post_parent'    => (int) $args['post_id'],
 		);
 
-		$attachment_id = wp_insert_attachment( $attachment, (string) $sideloaded['file'], (int) $args['post_id'], true );
+		// R63API-05: core unslashes both the post fields and the meta value.
+		$attachment_id = wp_insert_attachment( wp_slash( $attachment ), (string) $sideloaded['file'], (int) $args['post_id'], true );
 		if ( is_wp_error( $attachment_id ) ) {
 			wp_delete_file( (string) $sideloaded['file'] );
 			return $attachment_id;
@@ -311,7 +381,7 @@ class AI_Site_Connector_Media {
 		wp_update_attachment_metadata( $attachment_id, $meta );
 
 		if ( '' !== (string) $args['alt_text'] ) {
-			update_post_meta( $attachment_id, '_wp_attachment_image_alt', sanitize_text_field( (string) $args['alt_text'] ) );
+			update_post_meta( $attachment_id, '_wp_attachment_image_alt', wp_slash( sanitize_text_field( (string) $args['alt_text'] ) ) );
 		}
 
 		$warnings = array();

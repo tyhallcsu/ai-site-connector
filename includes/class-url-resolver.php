@@ -384,15 +384,17 @@ class AI_Site_Connector_URL_Resolver {
 	}
 
 	/**
-	 * A URL's decoded path segments with "." and ".." applied, as a browser
-	 * would before the request, so /blog/../about is not taken for /blog/.
+	 * A URL's decoded path segments with "\" read as "/" and "." and ".."
+	 * applied, as a browser would before the request, so /blog/../about is
+	 * not taken for /blog/.
 	 *
 	 * @param string $url Absolute URL.
 	 * @return string[]
 	 */
 	private static function path_segments( $url ) {
-		$out = array();
-		foreach ( explode( '/', (string) wp_parse_url( $url, PHP_URL_PATH ) ) as $segment ) {
+		$out  = array();
+		$path = str_replace( '\\', '/', (string) wp_parse_url( $url, PHP_URL_PATH ) );
+		foreach ( explode( '/', $path ) as $segment ) {
 			$segment = rawurldecode( $segment );
 			if ( '..' === $segment ) {
 				array_pop( $out );

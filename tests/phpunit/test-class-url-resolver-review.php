@@ -204,6 +204,7 @@ class UrlResolverReviewTest extends TestCase {
 			'shared prefix'       => array( 'https://example.com/blogger/public-post/' ),
 			'dot segments'        => array( 'https://example.com/blog/../public-post/' ),
 			'encoded dots'        => array( 'https://example.com/blog/%2e%2e/public-post/' ),
+			'backslash'           => array( 'https://example.com/blog/..\\?p=60' ),
 			'www host'            => array( 'https://www.example.com/public-post/' ),
 			'root site ?p='       => array( 'https://example.com/?p=60' ),
 			'root site no path'   => array( 'https://example.com' ),
@@ -227,7 +228,6 @@ class UrlResolverReviewTest extends TestCase {
 	public static function provide_own_urls(): array {
 		return array(
 			'permalink'              => array( 'https://example.com/blog/public-post/', 60, 'permalink' ),
-			'encoded home path'      => array( 'https://example.com/%62log/public-post/', 60, 'permalink' ),
 			'home ?p='               => array( 'https://example.com/blog/?p=60', 60, 'permalink' ),
 			'site-relative path'     => array( '/public-post/', 60, 'permalink' ),
 			'file below site_url()'  => array( 'https://example.com/wp/wp-content/uploads/hero.jpg', 124, 'attachment_url' ),

@@ -34,6 +34,9 @@ class AdminConfirmR20ux05Test extends TestCase {
 	/** @var array<string, mixed> */
 	private $post_backup = array();
 
+	/** @var array|null Last notice stored with set_transient(). */
+	private $flash = null;
+
 	/** @var bool Whether current_user_can( 'edit_user' ) passes. */
 	private $may_edit_user = true;
 
@@ -81,7 +84,13 @@ class AdminConfirmR20ux05Test extends TestCase {
 				throw new R20UX05_Redirect( 'redirect' );
 			}
 		);
-		WP_Mock::userFunction( 'set_transient' )->andReturn( true );
+		$this->flash = null;
+		WP_Mock::userFunction( 'set_transient' )->andReturnUsing(
+			function ( $key, $value ) {
+				$this->flash = $value;
+				return true;
+			}
+		);
 		WP_Mock::userFunction( 'get_current_user_id' )->andReturn( 1 );
 	}
 
@@ -223,6 +232,64 @@ class AdminConfirmR20ux05Test extends TestCase {
 			$this->assertSame( 'redirect', $redirect->getMessage() );
 		}
 		$this->assertNull( \WP_Application_Passwords::$deleted_with, 'nothing revoked' );
+	}
+
+	/**
+	 * Notice of a confirmed revoke that core answers with an error.
+	 *
+	 * @param string $code  Core error code.
+	 * @param array  $items Passwords the user still has.
+	 * @param string $uuid  Posted UUID.
+	 * @return array Notice: msg and type.
+	 */
+	private function failed_revoke_flash( $code, array $items, $uuid = 'TEST-UUID' ): array {
+		require_once dirname( __DIR__, 2 ) . '/includes/class-application-passwords.php';
+		WP_Mock::userFunction( 'wp_cache_delete' )->andReturn( true );
+		$items_backup  = \WP_Application_Passwords::$items;
+		$result_backup = \WP_Application_Passwords::$delete_result;
+
+		\WP_Application_Passwords::$items         = $items;
+		\WP_Application_Passwords::$delete_result = new \WP_Error( $code, 'Core error.' );
+		$_POST = array(
+			'ai_user_id'                                    => '7',
+			'ai_uuid'                                       => $uuid,
+			\AI_Site_Connector_Admin_Confirm::CONFIRM_FIELD => '1',
+		);
+		try {
+			\AI_Site_Connector_Admin_App_Passwords::handle_revoke_password();
+			$this->fail( 'handler did not redirect' );
+		} catch ( R20UX05_Redirect $redirect ) {
+			$this->assertSame( 'redirect', $redirect->getMessage() );
+		} finally {
+			\WP_Application_Passwords::$items         = $items_backup;
+			\WP_Application_Passwords::$delete_result = $result_backup;
+		}
+		return (array) $this->flash;
+	}
+
+	/**
+	 * R63UX-02: the second of two Revoke clicks is not a failure.
+	 */
+	public function test_revoking_a_password_that_is_already_gone_is_not_an_error(): void {
+		foreach ( array( 'application_password_not_found', 'db_error' ) as $code ) {
+			$flash = $this->failed_revoke_flash( $code, array() );
+			$this->assertSame( 'info', $flash['type'], $code );
+			$this->assertSame( 'This Application Password was already revoked or rotated. It no longer works.', $flash['msg'], $code );
+		}
+	}
+
+	public function test_a_revoke_that_really_failed_is_still_an_error(): void {
+		$items = array(
+			array(
+				'uuid' => 'TEST-UUID',
+				'name' => 'Claude Desktop',
+			),
+		);
+		foreach ( array( array( 'db_error', $items, 'TEST-UUID' ), array( 'application_password_not_found', array(), '' ), array( 'other', array(), 'TEST-UUID' ) ) as $case ) {
+			$flash = $this->failed_revoke_flash( $case[0], $case[1], $case[2] );
+			$this->assertSame( 'error', $flash['type'], $case[0] );
+			$this->assertSame( 'Core error.', $flash['msg'], $case[0] );
+		}
 	}
 
 	/**

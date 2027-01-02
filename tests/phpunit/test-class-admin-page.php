@@ -223,6 +223,31 @@ class AdminPageTest extends TestCase {
 	}
 
 	/**
+	 * R63QA-02: PHP would read these as another date instead of failing.
+	 */
+	public function test_expiry_that_php_would_shift_is_refused(): void {
+		$tz  = new \DateTimeZone( 'America/Denver' );
+		$now = gmmktime( 12, 0, 0, 1, 1, 2020 );
+		foreach ( array( '2030-02-31', '2030-02-31T17:00', '2030-02-31T17:00:00Z', '2030-02-31 17:00 +02:00', '2029-02-29T17:00', '2030-00-10', '2030/02/31', '20300231', 'February 31', '2030' ) as $raw ) {
+			$res = \AI_Site_Connector_Admin_Page::parse_expires_input( $raw, $tz, $now );
+			$this->assertInstanceOf( \WP_Error::class, $res, $raw );
+			$this->assertSame( 'Expiration date is not a valid date/time.', $res->get_error_message(), $raw );
+		}
+	}
+
+	public function test_expiry_offsets_relative_values_and_dst_gap_still_work(): void {
+		$tz  = new \DateTimeZone( 'America/Denver' );
+		$now = gmmktime( 12, 0, 0, 1, 1, 2020 );
+		$this->assertSame( gmmktime( 15, 0, 0, 6, 1, 2030 ), \AI_Site_Connector_Admin_Page::parse_expires_input( '2030-06-01T17:00+02:00', $tz, $now ) );
+		$this->assertSame( gmmktime( 17, 0, 0, 2, 29, 2028 ), \AI_Site_Connector_Admin_Page::parse_expires_input( '2028-02-29T17:00Z', $tz, $now ) );
+		// 02:30 does not exist on this day in Denver; it is read as 03:30 MDT.
+		$this->assertSame( gmmktime( 9, 30, 0, 3, 10, 2030 ), \AI_Site_Connector_Admin_Page::parse_expires_input( '2030-03-10T02:30', $tz, $now ) );
+		$week = \AI_Site_Connector_Admin_Page::parse_expires_input( '+1 week', $tz );
+		$this->assertIsInt( $week );
+		$this->assertEqualsWithDelta( time() + 7 * 86400, $week, 3700 );
+	}
+
+	/**
 	 * UX-18: the Credentials table shows each password's restrictions.
 	 */
 	public function test_credential_restrictions_summarises_extras(): void {

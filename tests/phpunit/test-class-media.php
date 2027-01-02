@@ -195,4 +195,142 @@ class MediaTest extends TestCase {
 			$this->assertSame( 'rest_not_found', $row['error']['code'], var_export( $id, true ) );
 		}
 	}
+
+	/**
+	 * Call a private static method of the media class.
+	 *
+	 * @param string $name Method.
+	 * @param mixed  ...$args Arguments.
+	 * @return mixed
+	 */
+	private static function call_private( $name, ...$args ) {
+		$method = new \ReflectionMethod( \AI_Site_Connector_Media::class, $name );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$method->setAccessible( true );
+		}
+		return $method->invoke( null, ...$args );
+	}
+
+	/**
+	 * Name chosen for a download with these bytes.
+	 *
+	 * @param string       $bytes      File content.
+	 * @param string|false $image_mime What wp_get_image_mime() reports.
+	 * @param string       $name       Name without an extension.
+	 * @return string|\WP_Error
+	 */
+	private static function name_for( $bytes, $image_mime, $name ) {
+		WP_Mock::userFunction( 'wp_get_image_mime', array( 'return' => $image_mime ) );
+		WP_Mock::userFunction( 'wp_generate_password', array( 'return' => 'abcd1234' ) );
+		WP_Mock::userFunction( 'sanitize_file_name', array( 'return' => static function ( $n ) {
+			// As core does, including the name it gives a bare extension.
+			$n = trim( str_replace( array( '?', '~', '%' ), '', $n ), '.-_' );
+			return in_array( $n, array( 'jpg', 'png', 'pdf' ), true ) ? 'unnamed-file.' . $n : $n;
+		} ) );
+		WP_Mock::userFunction(
+			'get_allowed_mime_types',
+			array(
+				'return' => array(
+					'jpg|jpeg|jpe' => 'image/jpeg',
+					'png'          => 'image/png',
+					'htm|html'     => 'text/html',
+					'pdf'          => 'application/pdf',
+					'psd'          => 'application/octet-stream',
+				),
+			)
+		);
+		$file = tempnam( sys_get_temp_dir(), 'asc' );
+		file_put_contents( $file, $bytes );
+		try {
+			return self::call_private( 'name_from_content', $file, $name );
+		} finally {
+			unlink( $file );
+		}
+	}
+
+	public function test_a_name_without_extension_gets_the_one_matching_the_content_r63api04(): void {
+		$this->assertSame( 'photo-123.jpg', self::name_for( 'x', 'image/jpeg', 'photo-123' ) );
+		$this->assertSame( 'photo.jpg', self::name_for( 'x', 'image/jpeg', 'photo.' ) );
+		$this->assertSame( 'media-abcd1234.jpg', self::name_for( 'x', 'image/jpeg', '' ) );
+		$this->assertSame( 'media-abcd1234.jpg', self::name_for( 'x', 'image/jpeg', '~-_' ) );
+		$this->assertSame( 'media-abcd1234.jpg', self::name_for( 'x', 'image/jpeg', str_repeat( 'a', 300 ) ) );
+	}
+
+	public function test_a_non_image_is_recognised_from_its_bytes_r63api04(): void {
+		$this->assertSame( 'report.pdf', self::name_for( "%PDF-1.4\n%\xe2\xe3\xcf\xd3\n1 0 obj\n<<>>\nendobj\n", false, 'report' ) );
+	}
+
+	/**
+	 * @dataProvider unusable_content
+	 */
+	public function test_an_unusable_type_names_filename_override_r63api04( $bytes, $image_mime ): void {
+		$res = self::name_for( $bytes, $image_mime, 'photo-123' );
+		$this->assertInstanceOf( \WP_Error::class, $res );
+		$this->assertSame( 'rest_upload_rejected', $res->get_error_code() );
+		$this->assertSame( 415, $res->get_error_data()['status'] );
+		$this->assertStringContainsString( 'filename_override', $res->get_error_message() );
+	}
+
+	public static function unusable_content(): array {
+		return array(
+			'type not allowed'                => array( 'x', 'image/webp' ),
+			'unknown binary is not a psd'     => array( "\x00\x01\x02\x03\xfe\xff\x00\x9c", false ),
+			'web page, even if html allowed'  => array( "<!DOCTYPE html>\n<html><head><title>x</title></head><body>x</body></html>", false ),
+		);
+	}
+
+	public function test_insert_file_slashes_post_fields_and_alt_text_r63api05(): void {
+		require_once dirname( __DIR__, 2 ) . '/includes/class-permissions.php';
+		$same  = static function ( $v ) {
+			return $v;
+		};
+		$text  = 'C:\new\table \frac{1}{2}';
+		$slash = static function ( $v ) {
+			return is_array( $v ) ? array_map( static function ( $x ) {
+				return is_string( $x ) ? addslashes( $x ) : $x;
+			}, $v ) : addslashes( $v );
+		};
+		$saved = array();
+		WP_Mock::userFunction( 'wp_slash', array( 'return' => $slash ) );
+		WP_Mock::userFunction( 'sanitize_file_name', array( 'return' => $same ) );
+		WP_Mock::userFunction( 'wp_kses_post', array( 'return' => $same ) );
+		WP_Mock::userFunction( 'wp_handle_sideload', array( 'return' => array( 'file' => '/x/dot.png', 'type' => 'image/png' ) ) );
+		WP_Mock::userFunction( 'wp_insert_attachment', array( 'return' => static function ( $post ) use ( &$saved ) {
+			$saved = array_map( static function ( $v ) {
+				return is_string( $v ) ? stripslashes( $v ) : $v;
+			}, $post );
+			return 9;
+		} ) );
+		WP_Mock::userFunction( 'wp_generate_attachment_metadata', array( 'return' => array() ) );
+		WP_Mock::userFunction( 'wp_update_attachment_metadata', array( 'return' => true ) );
+		WP_Mock::userFunction( 'wp_get_attachment_url', array( 'return' => 'http://example.com/dot.png' ) );
+		WP_Mock::userFunction( 'update_post_meta', array( 'return' => static function ( $id, $key, $value ) use ( &$saved ) {
+			$saved[ $key ] = stripslashes( $value );
+			return true;
+		} ) );
+
+		$res = self::call_private(
+			'insert_file',
+			'/tmp/asc-none',
+			'dot.png',
+			array(
+				'title'              => $text,
+				'caption'            => $text,
+				'description'        => $text,
+				'alt_text'           => $text,
+				'post_id'            => 0,
+				'set_featured_image' => false,
+				'seo_social_image'   => false,
+			),
+			array(
+				'source'      => 'inline',
+				'source_host' => '',
+			)
+		);
+
+		$this->assertSame( 9, $res['attachment_id'] );
+		foreach ( array( 'post_title', 'post_excerpt', 'post_content', '_wp_attachment_image_alt' ) as $field ) {
+			$this->assertSame( $text, $saved[ $field ], $field );
+		}
+	}
 }

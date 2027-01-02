@@ -199,6 +199,22 @@ class CliScopesTest extends TestCase {
 		$this->assertSame( 'TEST_FAKE_PASSWORD', Cli_Double::last_json()['application_password'] );
 	}
 
+	/** R63API-03: success() prints to stdout, so machine formats get the note on stderr. */
+	public function test_rotate_keeps_stdout_pure_in_machine_formats_r63api03(): void {
+		$minted = array( 'uuid' => self::UUID, 'password' => 'TEST_FAKE_PASSWORD', 'name' => 'TEST_FAKE_NAME' );
+		Service_Calls::$returns['Application_Passwords::rotate'] = array( $minted, $minted, $minted, $minted );
+		foreach ( array( 'json', 'yaml', 'csv' ) as $format ) {
+			Cli_Double::$warnings = array();
+			$this->assertNull( self::run_command( 'rotate_password', array( 'uuid' => 'old', 'format' => $format ) ) );
+			$this->assertSame( array(), Cli_Double::$success, $format );
+			$this->assertSame( array(), Cli_Double::$logs, $format );
+			$this->assertCount( 1, Cli_Double::$warnings, $format );
+			$this->assertStringContainsString( 'Save the new password', Cli_Double::$warnings[0] );
+		}
+		$this->assertNull( self::run_command( 'rotate_password', array( 'uuid' => 'old' ) ) );
+		$this->assertStringContainsString( 'Save the new password', end( Cli_Double::$success ) );
+	}
+
 	/**
 	 * R58API-02: a limit flag without an entry must not mint an unlimited password.
 	 *

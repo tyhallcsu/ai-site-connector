@@ -568,6 +568,28 @@ class CliCommandsTest extends TestCase {
 		$this->assertSame( '"s1","x","1","available","title,content"', end( Cli_Double::$lines ) );
 	}
 
+	/** R63API-03: log() prints to stdout, so CSV gets notes on stderr or not at all. */
+	public function test_snapshot_lists_keep_csv_stdout_pure_r63api03(): void {
+		Service_Calls::$returns['Content_Update::snapshots'] = array( array( 'post_id' => 42, 'snapshots' => array() ) );
+		$this->assertNull( self::run_cli( 'list_snapshots', array( '42' ), array( 'format' => 'csv' ) ) );
+		$this->assertSame( array( '"snapshot_id","created_gmt","user_id","state","fields"' ), Cli_Double::$lines );
+
+		$stuck = array( array( 'snapshot_id' => 's1', 'post_id' => 4, 'state' => 'pending', 'created_gmt' => 'x' ) );
+		Service_Calls::$returns['Content_Update::snapshot_usage'] = array(
+			array( 'total' => 2, 'limit' => 50, 'percent' => 4, 'stuck' => $stuck ),
+			array( 'total' => 1, 'limit' => 50, 'percent' => 2, 'stuck' => array() ),
+		);
+		Cli_Double::$lines = array();
+		$this->assertNull( self::run_cli( 'stuck_snapshots', array(), array( 'format' => 'csv' ) ) );
+		$this->assertSame( array( '"snapshot_id","post_id","state","created_gmt"', '"s1","4","pending","x"' ), Cli_Double::$lines );
+		Cli_Double::$lines = array();
+		$this->assertNull( self::run_cli( 'stuck_snapshots', array(), array( 'format' => 'csv' ) ) );
+		$this->assertSame( array( '"snapshot_id","post_id","state","created_gmt"' ), Cli_Double::$lines );
+
+		$this->assertSame( array(), Cli_Double::$logs );
+		$this->assertSame( array( '2 of 50 snapshot slots used (4%); 1 stuck.', '1 of 50 snapshot slots used (2%); 0 stuck.' ), Cli_Double::$warnings );
+	}
+
 	public function test_resolve_url_exits_1_when_nothing_matches(): void {
 		WP_Mock::userFunction( 'wp_list_pluck' )->andReturn( array() );
 		Service_Calls::$returns['URL_Resolver::resolve'] = array( array( 'found' => false, 'reason' => 'not_found' ) );

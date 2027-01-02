@@ -120,9 +120,8 @@ class CliPresetRefreshTest extends TestCase {
 		$this->assertSame( self::LEGACY, $rows[0]['uuid'] );
 		$this->assertSame( 'ai-agent', $rows[0]['user'] );
 		$this->assertSame( '0.17.0', $rows[0]['saved_before'] );
-		$this->assertStringContainsString( 'Updated 1', end( Cli_Double::$success ) );
+		$this->assertSame( array(), Cli_Double::$success, 'success() prints to stdout after the JSON (R63API-03)' );
 
-		Cli_Double::$success = array();
 		$this->assertNull( self::run_command( array() ) );
 		$this->assertStringContainsString( 'Nothing to update', end( Cli_Double::$success ) );
 	}
@@ -133,7 +132,29 @@ class CliPresetRefreshTest extends TestCase {
 		$this->assertSame( $before, $GLOBALS['asc_ut_user_meta'] );
 		$this->assertSame( 0, $GLOBALS['asc_ut_user_meta_writes'] );
 		$this->assertCount( 1, Cli_Double::last_json() );
+		$this->assertSame( array(), Cli_Double::$success, 'success() prints to stdout after the JSON (R63API-03)' );
+
+		$this->assertNull( self::run_command( array( 'dry-run' => true ) ) );
 		$this->assertStringContainsString( 'would be updated', end( Cli_Double::$success ) );
+		$this->assertNull( self::run_command( array() ) );
+		$this->assertStringContainsString( 'Updated 1', end( Cli_Double::$success ) );
+	}
+
+	/** R63API-03: nothing to update is an empty list in machine formats, not a sentence. */
+	public function test_nothing_to_update_prints_an_empty_list_in_machine_formats_r63api03(): void {
+		$GLOBALS['asc_ut_user_meta'] = array();
+		foreach ( array(
+			'json' => '[]',
+			'yaml' => "---\n[]",
+			'csv'  => '"user","uuid","saved_before","scopes_added","scopes_removed"',
+		) as $format => $stdout ) {
+			Cli_Double::$lines = array();
+			$this->assertNull( self::run_command( array( 'format' => $format ) ) );
+			$this->assertSame( array( $stdout ), Cli_Double::$lines, $format );
+		}
+		$this->assertSame( array(), Cli_Double::$items );
+		$this->assertSame( array(), Cli_Double::$logs );
+		$this->assertSame( array(), Cli_Double::$success );
 	}
 
 	public function test_needs_an_administrator(): void {

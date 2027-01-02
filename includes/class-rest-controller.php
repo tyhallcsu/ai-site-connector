@@ -197,6 +197,16 @@ class AI_Site_Connector_REST_Controller {
 		if ( is_wp_error( $check ) ) {
 			return $check;
 		}
+		// No WooCommerce webhooks: their deliveries outlive the credential
+		// (R63SEC-01).
+		$check = AI_Site_Connector_Permissions::require_no_woocommerce_webhook_change(
+			(string) $request->get_route(),
+			(string) $request->get_method(),
+			(array) $request->get_params()
+		);
+		if ( is_wp_error( $check ) ) {
+			return $check;
+		}
 		return $result;
 	}
 

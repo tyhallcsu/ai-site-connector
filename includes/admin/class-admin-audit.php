@@ -295,6 +295,26 @@ class AI_Site_Connector_Admin_Audit {
 	}
 
 	/**
+	 * Actor cell text. A deleted user is named by ID, so their actions do
+	 * not look like cron or signed-out activity (R63UX-01).
+	 *
+	 * @param int $actor_id Stored actor_user_id; 0 for cron, WP-CLI without a user or signed-out.
+	 * @return string
+	 */
+	public static function audit_actor_label( $actor_id ) {
+		$actor_id = (int) $actor_id;
+		if ( $actor_id <= 0 ) {
+			return '—';
+		}
+		$user = get_userdata( $actor_id );
+		if ( $user ) {
+			return (string) $user->user_login;
+		}
+		/* translators: %d: ID of a user account that no longer exists. */
+		return sprintf( __( 'Deleted user (ID %d)', 'ai-site-connector' ), $actor_id );
+	}
+
+	/**
 	 * Label/value pairs for one row's details view (R5UX-23): the columns
 	 * the CSV export has beyond the table, plus redacted meta. The raw IP
 	 * column (opt-in, SEC-29) is never shown, matching the CSV.
@@ -308,6 +328,7 @@ class AI_Site_Connector_Admin_Audit {
 			return isset( $r->$name ) ? (string) $r->$name : '';
 		};
 		$uuid    = $field( 'app_password_uuid' );
+		$actor   = (int) $field( 'actor_user_id' );
 		$details = array(
 			array(
 				'label' => __( 'Event ID', 'ai-site-connector' ),
@@ -318,6 +339,12 @@ class AI_Site_Connector_Admin_Audit {
 				'label' => __( 'Time (UTC)', 'ai-site-connector' ),
 				'value' => $field( 'created_at' ),
 				'kind'  => 'code',
+			),
+			array(
+				'label' => __( 'Actor', 'ai-site-connector' ),
+				/* translators: %d: user ID. */
+				'value' => $actor > 0 ? sprintf( __( 'User ID %d', 'ai-site-connector' ), $actor ) : '—',
+				'kind'  => 'text',
 			),
 		);
 		if ( '' !== $field( 'summary' ) ) {
@@ -696,11 +723,11 @@ class AI_Site_Connector_Admin_Audit {
 					<button type="submit" class="button button-primary"><?php esc_html_e( 'Save digest settings', 'ai-site-connector' ); ?></button>
 				</p>
 			</form>
-			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" data-asc-submit-once="<?php esc_attr_e( 'Sending…', 'ai-site-connector' ); ?>">
 				<?php AI_Site_Connector_Admin_Page::nonce_field( 'ai_site_connector_send_test_digest' ); ?>
 				<input type="hidden" name="action" value="ai_site_connector_send_test_digest" />
 				<p>
-					<button type="submit" class="button button-secondary"><?php esc_html_e( 'Send test digest now', 'ai-site-connector' ); ?></button>
+					<button type="submit" class="button button-secondary"><?php esc_html_e( 'Send test digest now', 'ai-site-connector' ); ?></button><span class="asc-copy-status" role="status" aria-live="polite"></span>
 					<span class="description"><?php esc_html_e( 'Sends a one-off email covering the last 7 days to the configured recipients.', 'ai-site-connector' ); ?></span>
 				</p>
 			</form>
@@ -1011,7 +1038,6 @@ class AI_Site_Connector_Admin_Audit {
 				<?php else : ?>
 					<?php foreach ( $rows as $r ) : ?>
 						<?php
-						$actor_user  = $r->actor_user_id ? get_userdata( $r->actor_user_id ) : null;
 						$cred_uuid   = isset( $r->app_password_uuid ) ? (string) $r->app_password_uuid : '';
 						$cred_name   = self::audit_credential_name( (int) $r->actor_user_id, $cred_uuid );
 						$credential  = '' === $cred_uuid ? ( self::audit_row_is_bearer( $r ) ? self::audit_bearer_label() : '' ) : ( '' !== $cred_name ? $cred_name : substr( $cred_uuid, 0, 8 ) );
@@ -1029,7 +1055,7 @@ class AI_Site_Connector_Admin_Audit {
 							<td><code><?php echo esc_html( $r->action ); ?></code></td>
 							<td><?php echo $r->tool ? '<code>' . esc_html( $r->tool ) . '</code>' : '—'; ?></td>
 							<td><?php echo $r->status ? '<code>' . esc_html( isset( $status_labels[ $r->status ] ) ? $status_labels[ $r->status ] : $r->status ) . '</code>' : '—'; ?></td>
-							<td><?php echo $actor_user ? esc_html( $actor_user->user_login ) : '—'; ?><?php echo $credential ? '<br /><code>' . esc_html( $credential ) . '</code>' : ''; ?></td>
+							<td><?php echo esc_html( self::audit_actor_label( (int) $r->actor_user_id ) ); ?><?php echo $credential ? '<br /><code>' . esc_html( $credential ) . '</code>' : ''; ?></td>
 							<td><?php echo $target_lbl ? esc_html( $target_lbl ) : '—'; ?></td>
 							<td><?php echo esc_html( $summary ); ?></td>
 							<td><?php echo ! empty( $r->request_id ) ? '<code>' . esc_html( $r->request_id ) . '</code>' : '—'; ?></td>

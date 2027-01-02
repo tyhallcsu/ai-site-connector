@@ -394,6 +394,49 @@ asc_it(
 );
 
 asc_it(
+	'mcp writes: fields a custom type does not support are refused, not dropped (R63API-01)',
+	function () {
+		// Default supports: title and editor, no excerpt.
+		register_post_type(
+			'asc_it_r63',
+			array(
+				'public'       => true,
+				'show_in_rest' => true,
+				'label'        => 'ASC IT R63',
+			)
+		);
+		rest_get_server(); // Routes are registered on first use; add only this type's.
+		( new WP_REST_Posts_Controller( 'asc_it_r63' ) )->register_routes();
+		$id = 0;
+		try {
+			asc_it_with_permissions(
+				array( 'write_content' => true ),
+				function () use ( &$id ) {
+					$args = array( 'title' => 'R63', 'content' => 'Body', 'post_type' => 'asc_it_r63' );
+					$res  = asc_it_mcp_call( 'wp_create_post', array_merge( $args, array( 'status' => 'publish', 'excerpt' => 'Lost' ) ) );
+					asc_assert( $res['is_error'] && 'asc_invalid_arguments' === $res['data']['code'], 'excerpt accepted: ' . wp_json_encode( $res['data'] ) );
+					asc_assert_same( 0, (int) wp_count_posts( 'asc_it_r63' )->publish, 'a refused create published a post' );
+
+					$res = asc_it_mcp_call( 'wp_create_post', $args );
+					asc_assert( ! $res['is_error'], 'supported fields refused: ' . wp_json_encode( $res['data'] ) );
+					$id = (int) $res['data']['id'];
+
+					remove_post_type_support( 'asc_it_r63', 'editor' );
+					$res = asc_it_mcp_call( 'wp_update_post', array( 'id' => $id, 'post_type' => 'asc_it_r63', 'title' => 'Changed', 'content' => 'Lost' ) );
+					asc_assert( $res['is_error'] && 'asc_invalid_arguments' === $res['data']['code'], 'content accepted: ' . wp_json_encode( $res['data'] ) );
+					asc_assert_same( 'R63', get_post_field( 'post_title', $id ), 'a refused update changed the title' );
+				}
+			);
+		} finally {
+			if ( $id ) {
+				wp_delete_post( $id, true );
+			}
+			unregister_post_type( 'asc_it_r63' );
+		}
+	}
+);
+
+asc_it(
 	'mcp prompts: prompts/list and prompts/get return the safe-edit workflows (FEAT-12)',
 	function () {
 		$init = asc_it_mcp( 'initialize', array( 'protocolVersion' => '2025-06-18' ) );

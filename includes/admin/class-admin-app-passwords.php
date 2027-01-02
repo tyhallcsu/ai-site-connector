@@ -1251,7 +1251,7 @@ class AI_Site_Connector_Admin_App_Passwords {
 				break;
 			}
 		}
-		if ( false === $ts ) {
+		if ( false === $ts && ! self::is_impossible_date( $raw, $tz ) ) {
 			// Anything else (an explicit offset, "+1 week") still resolves
 			// relative to the site timezone.
 			try {
@@ -1267,6 +1267,24 @@ class AI_Site_Connector_Admin_App_Passwords {
 			return new WP_Error( 'invalid_expires', __( 'Expiration date must be in the future.', 'ai-site-connector' ) );
 		}
 		return $ts;
+	}
+
+	/**
+	 * Whether PHP would silently read $raw as another date (R63QA-02):
+	 * 2030-02-31 rolls over to March, and a bare 2030 means 20:30 today.
+	 * A date without a year is checked in the current one, as PHP reads it.
+	 *
+	 * @param string       $raw Trimmed input.
+	 * @param DateTimeZone $tz  Timezone the input is read in.
+	 * @return bool
+	 */
+	private static function is_impossible_date( $raw, DateTimeZone $tz ) {
+		if ( preg_match( '/^\d{4}$/', $raw ) ) {
+			return true;
+		}
+		$parts = date_parse( $raw );
+		$year  = is_int( $parts['year'] ) ? $parts['year'] : (int) ( new DateTimeImmutable( 'now', $tz ) )->format( 'Y' );
+		return is_int( $parts['month'] ) && is_int( $parts['day'] ) && ! checkdate( $parts['month'], $parts['day'], $year );
 	}
 
 	/**
@@ -1368,12 +1386,33 @@ class AI_Site_Connector_Admin_App_Passwords {
 			);
 			$res = AI_Site_Connector_Application_Passwords::revoke( $user_id, $uuid );
 		}
-		if ( is_wp_error( $res ) ) {
+		if ( is_wp_error( $res ) && self::is_already_revoked( $user_id, $uuid, $res ) ) {
+			AI_Site_Connector_Admin_Page::flash_public( __( 'This Application Password was already revoked or rotated. It no longer works.', 'ai-site-connector' ), 'info' );
+		} elseif ( is_wp_error( $res ) ) {
 			AI_Site_Connector_Admin_Page::flash_public( $res->get_error_message(), 'error' );
 		} else {
 			AI_Site_Connector_Admin_Page::flash_public( __( 'Application Password revoked.', 'ai-site-connector' ), 'success' );
 		}
 		AI_Site_Connector_Admin_Page::redirect_back_public( 'credentials' );
+	}
+
+	/**
+	 * Whether a revoke failed only because the password is already gone,
+	 * as when the form is sent twice (R63UX-02). Two requests at the same
+	 * moment can also end in core's db_error, so the stored list is read
+	 * again past this request's cache.
+	 *
+	 * @param int      $user_id Owner of the password.
+	 * @param string   $uuid    Password UUID.
+	 * @param WP_Error $error   Error of the failed revoke.
+	 * @return bool
+	 */
+	private static function is_already_revoked( $user_id, $uuid, WP_Error $error ) {
+		if ( '' === $uuid || ! in_array( $error->get_error_code(), array( 'application_password_not_found', 'db_error' ), true ) ) {
+			return false;
+		}
+		wp_cache_delete( (int) $user_id, 'user_meta' );
+		return ! WP_Application_Passwords::get_user_application_password( (int) $user_id, $uuid );
 	}
 
 	/**
@@ -2039,12 +2078,12 @@ class AI_Site_Connector_Admin_App_Passwords {
 									<input type="hidden" name="ai_uuid" value="<?php echo esc_attr( isset( $p['uuid'] ) ? $p['uuid'] : '' ); ?>" />
 									<button type="submit" class="button" aria-label="<?php echo esc_attr( $actions['rotate_label'] ); ?>"<?php echo $rotate_state['disabled'] ? ' disabled="disabled" aria-describedby="' . esc_attr( $rotate_state['describedby'] ) . '"' : ''; ?>><?php esc_html_e( 'Rotate', 'ai-site-connector' ); ?></button><span class="asc-copy-status" role="status" aria-live="polite"></span>
 								</form>
-								<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="asc-inline-form" data-asc-confirm="<?php echo esc_attr( $actions['revoke_confirm'] ); ?>">
+								<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="asc-inline-form" data-asc-confirm="<?php echo esc_attr( $actions['revoke_confirm'] ); ?>" data-asc-submit-once="<?php esc_attr_e( 'Revoking…', 'ai-site-connector' ); ?>">
 									<?php AI_Site_Connector_Admin_Page::nonce_field( 'ai_site_connector_revoke_password' ); ?>
 									<input type="hidden" name="action" value="ai_site_connector_revoke_password" />
 									<input type="hidden" name="ai_user_id" value="<?php echo (int) $u->ID; ?>" />
 									<input type="hidden" name="ai_uuid" value="<?php echo esc_attr( isset( $p['uuid'] ) ? $p['uuid'] : '' ); ?>" />
-									<button type="submit" class="button button-link-delete" aria-label="<?php echo esc_attr( $actions['revoke_label'] ); ?>"><?php esc_html_e( 'Revoke', 'ai-site-connector' ); ?></button>
+									<button type="submit" class="button button-link-delete" aria-label="<?php echo esc_attr( $actions['revoke_label'] ); ?>"><?php esc_html_e( 'Revoke', 'ai-site-connector' ); ?></button><span class="asc-copy-status" role="status" aria-live="polite"></span>
 								</form>
 								<?php
 								if ( 'expired' === $limits['expiry_state'] ) {

@@ -124,3 +124,98 @@ asc_it(
 		}
 	}
 );
+
+asc_it(
+	'WooCommerce webhooks: an Administrator AI credential cannot create, change or delete one (R63SEC-01)',
+	function () {
+		$admin  = asc_it_user( 'administrator' );
+		$writes = 0;
+		// A copy of the server, so the stand-in routes go away with it.
+		$server                    = rest_get_server();
+		$GLOBALS['wp_rest_server'] = clone $server;
+		foreach ( array( '/wc/v3/webhooks', '/wc/v3/webhooks/(?P<id>[\d]+)', '/wc/v3/webhooks/batch' ) as $route ) {
+			$GLOBALS['wp_rest_server']->register_route(
+				'wc/v3',
+				$route,
+				array(
+					array(
+						'methods'             => 'GET, POST, PUT, PATCH, DELETE',
+						'permission_callback' => static function () {
+							return current_user_can( 'manage_options' );
+						},
+						'callback'            => static function ( $request ) use ( &$writes ) {
+							$writes += 'GET' === $request->get_method() ? 0 : 1;
+							return array( 'success' => true );
+						},
+					),
+				)
+			);
+		}
+		$send = static function ( $method, $route, $ai ) use ( $admin ) {
+			AI_Site_Connector_App_Password_Resolver::reset_cache();
+			if ( $ai ) {
+				AI_Site_Connector_App_Password_Resolver::capture_uuid(
+					get_userdata( $admin ),
+					array(
+						'uuid'   => wp_generate_uuid4(),
+						'app_id' => AI_Site_Connector_Permissions::PLUGIN_APP_ID,
+					)
+				);
+			}
+			try {
+				return asc_it_as_user(
+					$admin,
+					static function () use ( $method, $route ) {
+						$request = new WP_REST_Request( $method, $route );
+						$request->set_header( 'Content-Type', 'application/json' );
+						$request->set_body( wp_json_encode( array( 'topic' => 'order.created', 'delivery_url' => 'https://example.com/hook' ) ) );
+						return asc_it_response( rest_do_request( $request ) );
+					}
+				);
+			} finally {
+				AI_Site_Connector_App_Password_Resolver::reset_cache();
+			}
+		};
+		$cases = array(
+			array( 'POST', '/wc/v3/webhooks' ),
+			array( 'POST', '/WC/v3/Webhooks' ),
+			array( 'PUT', '/wc/v3/webhooks/12' ),
+			array( 'DELETE', '/wc/v3/webhooks/12' ),
+			array( 'POST', '/wc/v3/webhooks/batch' ),
+		);
+		try {
+			foreach ( $cases as $case ) {
+				$res   = $send( $case[0], $case[1], true );
+				$data  = $res->get_data();
+				$label = implode( ' ', $case );
+				asc_assert_same( 403, $res->get_status(), $label . ' status' );
+				asc_assert_same( 'ai_site_connector_webhook_protected', isset( $data['code'] ) ? $data['code'] : null, $label . ' code' );
+			}
+			asc_assert_same( 0, $writes, 'webhook callback never ran' );
+			$audited = false;
+			foreach ( (array) AI_Site_Connector_Audit_Log::recent( 20, array( 'action' => 'ai_credential_blocked' ) ) as $row ) {
+				$audited = $audited || false !== strpos( (string) wp_json_encode( $row ), 'woocommerce_webhook' );
+			}
+			asc_assert( $audited, 'refusal audited' );
+			asc_assert_same( 200, $send( 'GET', '/wc/v3/webhooks', true )->get_status(), 'reads stay allowed' );
+
+			// A cookie session (wp-admin) still writes.
+			foreach ( $cases as $case ) {
+				asc_assert_same( 200, $send( $case[0], $case[1], false )->get_status(), implode( ' ', $case ) . ' cookie session' );
+			}
+			asc_assert_same( count( $cases ), $writes, 'webhook callbacks ran' );
+
+			$opt_out = asc_it_with_filter(
+				'ai_site_connector_allow_ai_woocommerce_webhooks',
+				'__return_true',
+				static function () use ( $send ) {
+					return $send( 'POST', '/wc/v3/webhooks', true );
+				}
+			);
+			asc_assert_same( 200, $opt_out->get_status(), 'opt-out filter' );
+		} finally {
+			asc_it_delete_user( $admin );
+			$GLOBALS['wp_rest_server'] = $server;
+		}
+	}
+);

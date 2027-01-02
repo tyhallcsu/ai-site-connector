@@ -124,6 +124,8 @@
 											<dd><code>6</code></dd>
 														<dt>Time (UTC)</dt>
 											<dd><code>{DATETIME}</code></dd>
+														<dt>Actor</dt>
+											<dd>User ID 1</dd>
 														<dt>Message</dt>
 											<dd>Snapshot fixture: plugin_activated</dd>
 														<dt>Credential</dt>
@@ -155,6 +157,8 @@
 											<dd><code>5</code></dd>
 														<dt>Time (UTC)</dt>
 											<dd><code>{DATETIME}</code></dd>
+														<dt>Actor</dt>
+											<dd>User ID 1</dd>
 														<dt>Message</dt>
 											<dd>Snapshot fixture: ai_user_created</dd>
 														<dt>Credential</dt>
@@ -186,6 +190,8 @@
 											<dd><code>4</code></dd>
 														<dt>Time (UTC)</dt>
 											<dd><code>{DATETIME}</code></dd>
+														<dt>Actor</dt>
+											<dd>User ID 1</dd>
 														<dt>Message</dt>
 											<dd>Snapshot fixture: connection_pack_generated</dd>
 														<dt>Credential</dt>
@@ -217,6 +223,8 @@
 											<dd><code>3</code></dd>
 														<dt>Time (UTC)</dt>
 											<dd><code>{DATETIME}</code></dd>
+														<dt>Actor</dt>
+											<dd>User ID 1</dd>
 														<dt>Message</dt>
 											<dd>Application Password &quot;Snapshot agent&quot; generated for user &quot;ai-snapshot&quot; (uuid={UUID}).</dd>
 														<dt>Credential</dt>
@@ -248,6 +256,8 @@
 											<dd><code>2</code></dd>
 														<dt>Time (UTC)</dt>
 											<dd><code>{DATETIME}</code></dd>
+														<dt>Actor</dt>
+											<dd>User ID 1</dd>
 														<dt>Message</dt>
 											<dd>AI user &quot;ai-snapshot&quot; (id={AI_USER_ID}) created with role &quot;ai_site_operator&quot;.</dd>
 														<dt>Credential</dt>
@@ -279,6 +289,8 @@
 											<dd><code>1</code></dd>
 														<dt>Time (UTC)</dt>
 											<dd><code>{DATETIME}</code></dd>
+														<dt>Actor</dt>
+											<dd>—</dd>
 														<dt>Message</dt>
 											<dd>AI Site Connector v{PLUGIN_VERSION} activated.</dd>
 														<dt>Credential</dt>
@@ -326,10 +338,10 @@
 					<button type="submit" class="button button-primary">Save digest settings</button>
 				</p>
 			</form>
-			<form method="post" action="{SITE_URL}/wp-admin/admin-post.php">
+			<form method="post" action="{SITE_URL}/wp-admin/admin-post.php" data-asc-submit-once="Sending…">
 				<input type="hidden" name="ai_site_connector_nonce" value="{NONCE}" /><input type="hidden" name="_wp_http_referer" value="/wp-admin/tools.php?page=ai-site-connector&#038;tab=audit" />				<input type="hidden" name="action" value="ai_site_connector_send_test_digest" />
 				<p>
-					<button type="submit" class="button button-secondary">Send test digest now</button>
+					<button type="submit" class="button button-secondary">Send test digest now</button><span class="asc-copy-status" role="status" aria-live="polite"></span>
 					<span class="description">Sends a one-off email covering the last {AGO} to the configured recipients.</span>
 				</p>
 			</form>

@@ -223,7 +223,9 @@ class MediaTest extends TestCase {
 		WP_Mock::userFunction( 'wp_get_image_mime', array( 'return' => $image_mime ) );
 		WP_Mock::userFunction( 'wp_generate_password', array( 'return' => 'abcd1234' ) );
 		WP_Mock::userFunction( 'sanitize_file_name', array( 'return' => static function ( $n ) {
-			return trim( str_replace( array( '?', '~', '%' ), '', $n ), '.-_' ); // As core does.
+			// As core does, including the name it gives a bare extension.
+			$n = trim( str_replace( array( '?', '~', '%' ), '', $n ), '.-_' );
+			return in_array( $n, array( 'jpg', 'png', 'pdf' ), true ) ? 'unnamed-file.' . $n : $n;
 		} ) );
 		WP_Mock::userFunction(
 			'get_allowed_mime_types',

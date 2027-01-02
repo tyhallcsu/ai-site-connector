@@ -145,12 +145,13 @@ class AI_Site_Connector_Media {
 				array( 'status' => 415 )
 			);
 		}
-		$full = sanitize_file_name( trim( $name, '. ' ) . '.' . $ext );
-		if ( strlen( $name ) > 150 || '' === pathinfo( $full, PATHINFO_EXTENSION ) ) {
-			// Too long, or nothing but the extension survived.
-			$full = 'media-' . wp_generate_password( 8, false, false ) . '.' . $ext;
+		$name = trim( $name, '. ' );
+		// Checked before the extension is added: core turns ".png" into
+		// "unnamed-file.png".
+		if ( '' === sanitize_file_name( $name ) || strlen( $name ) > 150 ) {
+			$name = 'media-' . wp_generate_password( 8, false, false );
 		}
-		return $full;
+		return $name . '.' . $ext;
 	}
 
 	/**

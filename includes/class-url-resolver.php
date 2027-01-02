@@ -56,20 +56,18 @@ class AI_Site_Connector_URL_Resolver {
 		if ( $is_url && ! self::is_own_host( $url ) ) {
 			return self::not_found( $input, 'external_url' );
 		}
+		if ( $is_url && ! self::is_in_home_path( $url ) ) {
+			return self::outside_home( $input, $url );
+		}
 
 		$id = url_to_postid( $url );
 		if ( $id > 0 ) {
 			return self::result( $input, $id, 'permalink' );
 		}
 
-		$query = (string) wp_parse_url( $url, PHP_URL_QUERY );
-		if ( '' !== $query ) {
-			parse_str( $query, $vars );
-			foreach ( array( 'p', 'page_id', 'preview_id', 'attachment_id' ) as $key ) {
-				if ( isset( $vars[ $key ] ) && is_string( $vars[ $key ] ) && 1 === preg_match( '/^[0-9]{1,18}$/', $vars[ $key ] ) ) {
-					return self::result( $input, (int) $vars[ $key ], 'query' );
-				}
-			}
+		$id = self::query_id( $url );
+		if ( null !== $id ) {
+			return self::result( $input, $id, 'query' );
 		}
 
 		$id = attachment_url_to_postid( $url );
@@ -99,6 +97,50 @@ class AI_Site_Connector_URL_Resolver {
 		$segments = explode( '/', $path );
 		$require  = count( $segments ) > 1 ? $path : '';
 		return self::by_slug( $input, (string) end( $segments ), 'slug', $require );
+	}
+
+	/**
+	 * Resolve a URL on this site's host but outside its home path (R63API-02):
+	 * with home https://example.com/blog, https://example.com/about belongs to
+	 * the root or a sibling site, so its path must never be matched against
+	 * this site's permalinks. Two such URLs still are this site's: a file in
+	 * its media library, and a ?p= style link to the WordPress directory
+	 * itself (site_url()) when that is not below the home path.
+	 *
+	 * @param string $input Original input.
+	 * @param string $url   Absolute URL.
+	 * @return array
+	 */
+	private static function outside_home( $input, $url ) {
+		$id = attachment_url_to_postid( $url );
+		if ( $id > 0 ) {
+			return self::result( $input, $id, 'attachment_url' );
+		}
+		$wp_dir = self::path_segments( site_url() );
+		$path   = self::path_segments( $url );
+		if ( $path === $wp_dir || array_merge( $wp_dir, array( 'index.php' ) ) === $path ) {
+			$id = self::query_id( $url );
+			if ( null !== $id ) {
+				return self::result( $input, $id, 'query' );
+			}
+		}
+		return self::not_found( $input, 'external_url' );
+	}
+
+	/**
+	 * The post ID in a URL's query string (?p=, ?page_id= and so on).
+	 *
+	 * @param string $url Absolute URL.
+	 * @return int|null Null when the query names no post.
+	 */
+	private static function query_id( $url ) {
+		parse_str( (string) wp_parse_url( $url, PHP_URL_QUERY ), $vars );
+		foreach ( array( 'p', 'page_id', 'preview_id', 'attachment_id' ) as $key ) {
+			if ( isset( $vars[ $key ] ) && is_string( $vars[ $key ] ) && 1 === preg_match( '/^[0-9]{1,18}$/', $vars[ $key ] ) ) {
+				return (int) $vars[ $key ];
+			}
+		}
+		return null;
 	}
 
 	/**
@@ -327,6 +369,40 @@ class AI_Site_Connector_URL_Resolver {
 			}
 		}
 		return false;
+	}
+
+	/**
+	 * Whether a URL's path is the home path or below it. Always true for a
+	 * site at the root of its host.
+	 *
+	 * @param string $url Absolute URL.
+	 * @return bool
+	 */
+	private static function is_in_home_path( $url ) {
+		$home = self::path_segments( home_url() );
+		return array_slice( self::path_segments( $url ), 0, count( $home ) ) === $home;
+	}
+
+	/**
+	 * A URL's decoded path segments with "\" read as "/" and "." and ".."
+	 * applied, as a browser would before the request, so /blog/../about is
+	 * not taken for /blog/.
+	 *
+	 * @param string $url Absolute URL.
+	 * @return string[]
+	 */
+	private static function path_segments( $url ) {
+		$out  = array();
+		$path = str_replace( '\\', '/', (string) wp_parse_url( $url, PHP_URL_PATH ) );
+		foreach ( explode( '/', $path ) as $segment ) {
+			$segment = rawurldecode( $segment );
+			if ( '..' === $segment ) {
+				array_pop( $out );
+			} elseif ( '' !== $segment && '.' !== $segment ) {
+				$out[] = $segment;
+			}
+		}
+		return $out;
 	}
 
 	/**

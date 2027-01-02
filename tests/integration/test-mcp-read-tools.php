@@ -165,6 +165,33 @@ asc_it(
 );
 
 asc_it(
+	'mcp wp_resolve_url: a URL outside the home path of a subdirectory site is external (R63API-02)',
+	function () {
+		$post = asc_it_post( array( 'post_title' => 'Subdirectory page', 'post_type' => 'page', 'post_name' => 'asc-it-subdir-page' ) );
+		$root = home_url();
+		try {
+			$found = asc_it_with_filter(
+				'option_home',
+				function ( $home ) {
+					return untrailingslashit( $home ) . '/asc-it-blog';
+				},
+				function () use ( $root ) {
+					return array(
+						'inside'  => asc_it_mcp_call( 'wp_resolve_url', array( 'url' => $root . '/asc-it-blog/asc-it-subdir-page/' ) ),
+						'outside' => asc_it_mcp_call( 'wp_resolve_url', array( 'url' => $root . '/asc-it-subdir-page/' ) ),
+					);
+				}
+			);
+			asc_assert_same( $post, $found['inside']['data']['id'] ?? 0, 'page below the home path' );
+			asc_assert_same( false, $found['outside']['data']['found'], 'page of the root site resolved' );
+			asc_assert_same( 'external_url', $found['outside']['data']['reason'], 'outside reason' );
+		} finally {
+			wp_delete_post( $post, true );
+		}
+	}
+);
+
+asc_it(
 	'mcp writes: wp_create_post, wp_update_post and wp_update_content return edit and preview links (FEAT-10)',
 	function () {
 		$created = asc_it_with_permissions(

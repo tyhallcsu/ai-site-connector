@@ -145,4 +145,101 @@ class UrlResolverReviewTest extends TestCase {
 		$this->assertTrue( $res['found'] );
 		$this->assertSame( 124, $res['id'] );
 	}
+
+	/**
+	 * A site at https://example.com/blog where core and the slug lookup both
+	 * match a path whether or not it starts with /blog, as url_to_postid()
+	 * and get_posts() do.
+	 *
+	 * @param string $site_url WordPress directory URL.
+	 */
+	private function in_subdirectory( string $site_url ): void {
+		WP_Mock::userFunction( 'home_url' )->andReturnUsing(
+			static function ( $path = '' ) {
+				return 'https://example.com/blog' . $path;
+			}
+		);
+		WP_Mock::userFunction( 'site_url' )->andReturn( $site_url );
+		WP_Mock::userFunction( 'url_to_postid' )->andReturnUsing(
+			static function ( $url ) {
+				if ( 1 === preg_match( '/[?&]p=(\d+)/', $url, $m ) ) {
+					return (int) $m[1];
+				}
+				return 1 === preg_match( '#/public-post/?$#', $url ) ? 60 : 0;
+			}
+		);
+		WP_Mock::userFunction( 'attachment_url_to_postid' )->andReturnUsing(
+			static function ( $url ) {
+				return false !== strpos( $url, '/wp-content/uploads/hero.jpg' ) ? 124 : 0;
+			}
+		);
+		WP_Mock::userFunction( 'get_page_by_path' )->andReturn( null );
+		WP_Mock::userFunction( 'is_post_type_hierarchical' )->andReturn( false );
+		WP_Mock::userFunction( 'get_option' )->andReturn( 0 );
+		WP_Mock::userFunction( 'sanitize_title' )->andReturnArg( 0 );
+		WP_Mock::userFunction( 'get_posts' )->andReturn( array( 60 ) );
+	}
+
+	/**
+	 * R63API-02: a URL of the root or a sibling site is not this site's.
+	 *
+	 * @dataProvider provide_urls_outside_home
+	 */
+	public function test_url_outside_the_home_path_is_external_r63api02( string $url ): void {
+		$this->in_subdirectory( 'https://example.com/blog' );
+		$this->assertSame(
+			array(
+				'found'  => false,
+				'input'  => $url,
+				'reason' => 'external_url',
+			),
+			\AI_Site_Connector_URL_Resolver::resolve( $url )
+		);
+	}
+
+	public static function provide_urls_outside_home(): array {
+		return array(
+			'root site page'      => array( 'https://example.com/public-post/' ),
+			'sibling site page'   => array( 'https://example.com/shop/public-post/' ),
+			'shared prefix'       => array( 'https://example.com/blogger/public-post/' ),
+			'dot segments'        => array( 'https://example.com/blog/../public-post/' ),
+			'encoded dots'        => array( 'https://example.com/blog/%2e%2e/public-post/' ),
+			'backslash'           => array( 'https://example.com/blog/..\\?p=60' ),
+			'www host'            => array( 'https://www.example.com/public-post/' ),
+			'root site ?p='       => array( 'https://example.com/?p=60' ),
+			'root site no path'   => array( 'https://example.com' ),
+			'sibling site ?p='    => array( 'https://example.com/shop/?p=60' ),
+		);
+	}
+
+	/**
+	 * R63API-02: what still is this site's, with WordPress files in /wp.
+	 *
+	 * @dataProvider provide_own_urls
+	 */
+	public function test_own_urls_still_resolve_in_a_subdirectory_r63api02( string $url, int $id, string $matched_by ): void {
+		$this->in_subdirectory( 'https://example.com/wp' );
+		$res = \AI_Site_Connector_URL_Resolver::resolve( $url );
+		$this->assertTrue( $res['found'], (string) json_encode( $res ) );
+		$this->assertSame( $id, $res['id'] );
+		$this->assertSame( $matched_by, $res['matched_by'] );
+	}
+
+	public static function provide_own_urls(): array {
+		return array(
+			'permalink'              => array( 'https://example.com/blog/public-post/', 60, 'permalink' ),
+			'home ?p='               => array( 'https://example.com/blog/?p=60', 60, 'permalink' ),
+			'site-relative path'     => array( '/public-post/', 60, 'permalink' ),
+			'file below site_url()'  => array( 'https://example.com/wp/wp-content/uploads/hero.jpg', 124, 'attachment_url' ),
+			'site_url() ?p='         => array( 'https://example.com/wp/?p=60', 60, 'query' ),
+			'site_url() index.php'   => array( 'https://example.com/wp/index.php?page_id=60', 60, 'query' ),
+		);
+	}
+
+	public function test_pages_below_site_url_outside_home_are_external_r63api02(): void {
+		$this->in_subdirectory( 'https://example.com/wp' );
+		foreach ( array( 'https://example.com/wp/public-post/', 'https://example.com/wp/', 'https://example.com/wp/shop/?p=60' ) as $url ) {
+			$this->assertSame( 'external_url', \AI_Site_Connector_URL_Resolver::resolve( $url )['reason'] ?? 'found', $url );
+		}
+	}
 }

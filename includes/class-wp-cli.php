@@ -394,7 +394,13 @@ class AI_Site_Connector_CLI {
 		} else {
 			self::output_items( $format, array( $pack ), array_keys( $pack ) );
 		}
-		WP_CLI::success( sprintf( 'Application Password rotated for %s. Save the new password — it will not be shown again.', $user->user_login ) );
+		$note = sprintf( 'Application Password rotated for %s. Save the new password — it will not be shown again.', $user->user_login );
+		if ( 'table' === $format ) {
+			WP_CLI::success( $note );
+		} else {
+			// R63API-03: success() prints to stdout, warning() to stderr.
+			WP_CLI::warning( $note );
+		}
 	}
 
 	/**
@@ -426,7 +432,7 @@ class AI_Site_Connector_CLI {
 		$dry_run = self::flag_true( $assoc, 'dry-run' );
 		$failed  = array();
 		$rows    = AI_Site_Connector_Admin_App_Passwords::refresh_stale_mcp_preset_passwords( $dry_run, false, $failed );
-		if ( empty( $rows ) && empty( $failed ) ) {
+		if ( 'table' === $format && empty( $rows ) && empty( $failed ) ) {
 			WP_CLI::success( 'No Application Password holds an older "MCP (all tools)" expansion. Nothing to update.' );
 			return;
 		}
@@ -443,12 +449,18 @@ class AI_Site_Connector_CLI {
 		}
 		if ( 'json' === $format ) {
 			WP_CLI::line( (string) wp_json_encode( $items, JSON_PRETTY_PRINT ) );
+		} elseif ( 'yaml' === $format && ! $items ) {
+			// WP-CLI prints an empty list as a bare "---", which parses as null.
+			WP_CLI::line( "---\n[]" );
 		} else {
 			self::output_items( $format, $items, array( 'user', 'uuid', 'saved_before', 'scopes_added', 'scopes_removed' ) );
 		}
 		if ( $failed ) {
 			// R58QA-01: exit 1, so a script does not take the old scopes for updated ones.
 			WP_CLI::error( sprintf( 'Updated %1$d Application Password(s); %2$d not updated, so their old scopes still apply: %3$s. Another request was probably changing their limits; run the command again.', count( $items ), count( $failed ), implode( ', ', array_column( $failed, 'uuid' ) ) ) );
+		}
+		if ( 'table' !== $format ) {
+			return; // R63API-03: the rows say it all; success() would print after them on stdout.
 		}
 		if ( $dry_run ) {
 			WP_CLI::success( sprintf( '%d Application Password(s) would be updated. Run again without --dry-run to update them.', count( $items ) ) );
@@ -2079,7 +2091,8 @@ class AI_Site_Connector_CLI {
 		if ( is_wp_error( $result ) ) {
 			self::print_content_result( $result, 'json', $assoc );
 		}
-		if ( empty( $result['snapshots'] ) ) {
+		// R63API-03: CSV prints its header row only, so stdout stays pure CSV.
+		if ( 'table' === $format && empty( $result['snapshots'] ) ) {
 			WP_CLI::log( sprintf( 'No snapshots for post %d.', $result['post_id'] ) );
 			return;
 		}
@@ -2138,8 +2151,13 @@ class AI_Site_Connector_CLI {
 				WP_CLI::print_value( $usage, array( 'format' => $format ) );
 				return;
 			}
-			WP_CLI::log( sprintf( '%d of %d snapshot slots used (%d%%); %d stuck.', $usage['total'], $usage['limit'], $usage['percent'], count( $usage['stuck'] ) ) );
-			if ( $usage['stuck'] ) {
+			$note = sprintf( '%d of %d snapshot slots used (%d%%); %d stuck.', $usage['total'], $usage['limit'], $usage['percent'], count( $usage['stuck'] ) );
+			if ( 'csv' === $format ) {
+				WP_CLI::warning( $note ); // R63API-03: stderr, so stdout stays pure CSV.
+			} else {
+				WP_CLI::log( $note );
+			}
+			if ( 'csv' === $format || $usage['stuck'] ) {
 				self::output_items( $format, $usage['stuck'], array( 'snapshot_id', 'post_id', 'state', 'created_gmt' ) );
 			}
 			return;

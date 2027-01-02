@@ -2388,8 +2388,10 @@ class AI_Site_Connector_MCP_Server {
 				if ( $id <= 0 ) {
 					throw self::invalid_arguments( array( 'id must be a positive integer' ) );
 				}
-				$body = self::update_post_body( $args, $id, $pt );
-				return self::with_review_links( self::dispatch( 'POST', self::writable_post_type_route( $pt ) . '/' . $id, $body ) );
+				// First: the body checks judge fields of a writable type only.
+				$route = self::writable_post_type_route( $pt );
+				$body  = self::update_post_body( $args, $id, $pt );
+				return self::with_review_links( self::dispatch( 'POST', $route . '/' . $id, $body ) );
 		}
 		if ( empty( $def['catalog'] ) && class_exists( 'AI_Site_Connector_MCP_Read_Tools' ) && AI_Site_Connector_MCP_Read_Tools::handles( $def['name'] ) ) {
 			return AI_Site_Connector_MCP_Read_Tools::call( $def['name'], $args );
@@ -2622,7 +2624,7 @@ class AI_Site_Connector_MCP_Server {
 	 *
 	 * @param array  $args Validated arguments.
 	 * @param int    $id   Post ID.
-	 * @param string $pt   Post type slug.
+	 * @param string $pt   Post type slug, already checked as writable.
 	 * @return array
 	 * @throws AI_Site_Connector_MCP_Tool_Error On an unsupported field, or status future without a future date.
 	 */

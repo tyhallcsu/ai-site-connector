@@ -65,6 +65,37 @@ class MCPUpdateUnsupportedTypeR699Test extends TestCase {
 		}
 	}
 
+	/**
+	 * The same order for every other body check: a field or status error
+	 * never hides an unusable post type.
+	 *
+	 * @dataProvider provide_body_errors
+	 */
+	public function test_body_checks_do_not_hide_the_unusable_post_type( string $tool, string $pt, array $args ): void {
+		$m = new \ReflectionMethod( 'AI_Site_Connector_MCP_Server', 'dispatch_tool' );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$m->setAccessible( true );
+		}
+		try {
+			$m->invoke( null, array( 'name' => $tool ), array_merge( array( 'id' => 5, 'post_type' => $pt ), $args ) );
+			$this->fail( 'accepted' );
+		} catch ( \AI_Site_Connector_MCP_Tool_Error $e ) {
+			$this->assertSame( 'asc_unsupported_post_type', $e->payload['code'], (string) json_encode( $e->payload ) );
+		}
+	}
+
+	public function provide_body_errors(): array {
+		$past = array( 'status' => 'future', 'date' => '2001-01-31T09:00:00' );
+		return array(
+			'update, title only'         => array( 'wp_update_post', 'posts', array( 'title' => 'T' ) ),
+			'update, content only'       => array( 'wp_update_post', 'media', array( 'content' => 'C' ) ),
+			'update, attachment slug'    => array( 'wp_update_post', 'attachment', array( 'content' => 'C' ) ),
+			'update, past future date'   => array( 'wp_update_post', 'posts', $past ),
+			'create, media and excerpt'  => array( 'wp_create_post', 'media', array( 'title' => 'T', 'content' => 'C', 'excerpt' => 'E' ) ),
+			'create, past future date'   => array( 'wp_create_post', 'posts', array_merge( array( 'title' => 'T', 'content' => 'C' ), $past ) ),
+		);
+	}
+
 	public function provide_types(): array {
 		return array(
 			'create, plural typo' => array( 'wp_create_post', 'posts' ),
